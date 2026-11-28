@@ -75,3 +75,7 @@ First store release candidate.
 - Security pass: pins can only point at workspace-relative paths (absolute paths and '..' segments are rejected in the JSON format, the Markdown sheet and the return script); pin notes are escaped before rendering in Markdown hovers; the return script refuses paths that escape the workspace.
 - Store readiness: extension icon drawn to the series design grammar (common-design GUIDE: rounded square, white line work, one accent — Jam's own plum ground with a lavender accent point; motif: two pins converging on one shared point), MIT LICENSE file, categories and keywords, and a README in the series format (badges, centred language switch, anchored sections, English / Japanese). Screenshots and development fixtures are no longer bundled into the VSIX.
 - View title tidy-up: the Start New Label button duplicated the pin composer's new-label chip and was removed from the view title; Copy Jam Sheet is now an icon button with a tooltip.
+
+## [1.0.1] - 2026-11-29
+
+- Fixed the release packaging: `package.json` now declares `vscode:prepublish`, so the release workflow builds the extension bundle before packaging. The 1.0.0 release run failed at the packaging step (missing `dist/extension.js`) before anything was published, so 1.0.1 is the first published release; there are no functional changes.

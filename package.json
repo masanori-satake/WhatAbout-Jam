@@ -163,13 +163,14 @@
   "publisher": "masanori-satake",
   "scripts": {
     "build": "node esbuild.mjs",
+    "vscode:prepublish": "npm run build",
     "build:test": "node esbuild.mjs --test",
     "package": "npm run build && npx @vscode/vsce package --no-dependencies",
     "test": "npm run build:test && node --test dist-test/*.test.js",
     "typecheck": "tsc --noEmit",
     "watch": "node esbuild.mjs --watch"
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "icon": "icon.png",
   "keywords": [
     "ai",
