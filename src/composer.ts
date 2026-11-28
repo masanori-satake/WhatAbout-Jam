@@ -4,7 +4,7 @@ import type { Label } from './pins';
 
 export interface ComposerCallbacks {
   onAdd: (
-    labelId: string | null,
+    labelIds: string[],
     newLabelName: string,
     note: string,
   ) => Promise<string | null>;
@@ -12,15 +12,16 @@ export interface ComposerCallbacks {
 
 interface AddMessage {
   type: 'add';
-  labelId: string | null;
+  labelIds: string[];
   newLabelName: string;
   note: string;
 }
 
 /**
- * The pin composer: one place in the side panel to pick a label (or name
- * a new one), write the note and add a pin for the current editor
- * selection — no command-palette input boxes, no focus hopping.
+ * The pin composer: one place in the side panel to pick one or more
+ * labels (or name a new one), write the note and add a pin per label
+ * for the current editor selection — no command-palette input boxes,
+ * no focus hopping.
  */
 export class ComposerProvider implements vscode.WebviewViewProvider {
   private view: vscode.WebviewView | undefined;
@@ -68,7 +69,7 @@ export class ComposerProvider implements vscode.WebviewViewProvider {
       }
       if (msg.type === 'add') {
         const error = await this.callbacks.onAdd(
-          msg.labelId,
+          msg.labelIds,
           msg.newLabelName,
           msg.note,
         );
@@ -91,6 +92,7 @@ export class ComposerProvider implements vscode.WebviewViewProvider {
   .sel { background: var(--vscode-editorWidget-background); border: 1px solid var(--vscode-widget-border); border-radius: 4px; padding: 6px 8px; margin-bottom: 10px; word-break: break-all; }
   .sel.none { opacity: 0.7; }
   .caption { font-size: 11px; text-transform: uppercase; opacity: 0.75; margin: 10px 0 4px; }
+  .hint { text-transform: none; }
   #chips { display: flex; flex-wrap: wrap; gap: 4px; }
   .chip { border: 1px solid var(--vscode-button-border, transparent); background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); border-radius: 10px; padding: 2px 9px; cursor: pointer; font-size: 12px; }
   .chip.selected { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
@@ -106,7 +108,7 @@ export class ComposerProvider implements vscode.WebviewViewProvider {
 <body>
   <div class="caption">${t('composer.selection')}</div>
   <div id="selection" class="sel none">${t('composer.noSelection')}</div>
-  <div class="caption">${t('composer.label')}</div>
+  <div class="caption">${t('composer.label')} <span class="hint">${t('composer.labelsHint')}</span></div>
   <div id="chips"></div>
   <div id="newNameRow"><input type="text" id="newName" placeholder="${t('composer.newLabelName')}"></div>
   <div class="caption">${t('composer.note')}</div>
@@ -116,8 +118,9 @@ export class ComposerProvider implements vscode.WebviewViewProvider {
 <script nonce="${nonce}">
   const vscode = acquireVsCodeApi();
   let state = { labels: [], selectionText: null, preset: { mode: 'existing' } };
-  let selectedLabel = null;
-  let mode = 'existing';
+  let selected = new Set();
+  let newOpen = false;
+  let firstState = true;
 
   const chipsEl = document.getElementById('chips');
   const selEl = document.getElementById('selection');
@@ -130,17 +133,24 @@ export class ComposerProvider implements vscode.WebviewViewProvider {
     chipsEl.innerHTML = '';
     for (const l of state.labels) {
       const b = document.createElement('button');
-      b.className = 'chip' + (mode === 'existing' && selectedLabel === l.id ? ' selected' : '');
+      b.className = 'chip' + (selected.has(l.id) ? ' selected' : '');
       b.textContent = l.id + (l.name ? ': ' + l.name : '');
-      b.onclick = () => { mode = 'existing'; selectedLabel = l.id; render(); };
+      b.onclick = () => {
+        if (selected.has(l.id)) selected.delete(l.id); else selected.add(l.id);
+        render();
+      };
       chipsEl.appendChild(b);
     }
     const nb = document.createElement('button');
-    nb.className = 'chip' + (mode === 'new' ? ' selected' : '');
+    nb.className = 'chip' + (newOpen ? ' selected' : '');
     nb.textContent = ${JSON.stringify(t('composer.newLabelChip'))};
-    nb.onclick = () => { mode = 'new'; render(); document.getElementById('newName').focus(); };
+    nb.onclick = () => {
+      newOpen = !newOpen;
+      render();
+      if (newOpen) document.getElementById('newName').focus();
+    };
     chipsEl.appendChild(nb);
-    newRow.style.display = mode === 'new' ? 'block' : 'none';
+    newRow.style.display = newOpen ? 'block' : 'none';
   }
 
   window.addEventListener('message', (e) => {
@@ -148,11 +158,16 @@ export class ComposerProvider implements vscode.WebviewViewProvider {
     if (m.type === 'state') {
       state = m;
       if (m.preset) {
-        mode = m.preset.mode;
-        if (m.preset.labelId) selectedLabel = m.preset.labelId;
+        if (m.preset.mode === 'new') newOpen = true;
+        if (m.preset.labelId) selected = new Set([m.preset.labelId]);
       }
-      if (!selectedLabel && state.labels.length) selectedLabel = state.labels[state.labels.length - 1].id;
-      if (!state.labels.length) mode = 'new';
+      // Drop selections whose labels no longer exist.
+      selected = new Set([...selected].filter((id) => state.labels.some((l) => l.id === id)));
+      if (firstState && selected.size === 0 && state.labels.length) {
+        selected.add(state.labels[state.labels.length - 1].id);
+      }
+      if (!state.labels.length) newOpen = true;
+      firstState = false;
       render();
     } else if (m.type === 'added') {
       document.getElementById('note').value = '';
@@ -168,8 +183,8 @@ export class ComposerProvider implements vscode.WebviewViewProvider {
     statusEl.textContent = '';
     vscode.postMessage({
       type: 'add',
-      labelId: mode === 'existing' ? selectedLabel : null,
-      newLabelName: mode === 'new' ? document.getElementById('newName').value.trim() : '',
+      labelIds: [...selected],
+      newLabelName: newOpen ? document.getElementById('newName').value.trim() : '',
       note: document.getElementById('note').value.trim(),
     });
   };

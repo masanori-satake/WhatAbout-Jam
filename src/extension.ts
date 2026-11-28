@@ -77,32 +77,33 @@ function updateSnapshot(editor: vscode.TextEditor | undefined): void {
 }
 
 async function addPinFromComposer(
-  labelId: string | null,
+  labelIds: string[],
   newLabelName: string,
   note: string,
 ): Promise<string | null> {
   if (!wsRoot()) return t('composer.needWorkspace');
   if (!lastSnapshot) return t('composer.noSelection');
-  let label: string;
-  if (labelId) {
-    label = labelId;
-  } else {
-    label = startLabel(session, newLabelName);
+  const targets = [...labelIds];
+  if (newLabelName) targets.push(startLabel(session, newLabelName));
+  if (!targets.length) return t('composer.needLabel');
+  // One pin per selected label: the same location can belong to several
+  // groupings at once (e.g. A: wording worries, B: logic worries).
+  for (const label of targets) {
+    const pin: Pin = {
+      id: nextPinId(session, label),
+      label,
+      file: lastSnapshot.file,
+      startLine: lastSnapshot.startLine,
+      endLine: lastSnapshot.endLine,
+      note,
+      status: 'open',
+      source: 'user',
+      round: session.round,
+      seen: true,
+      anchor: lastSnapshot.anchor,
+    };
+    session.pins.push(pin);
   }
-  const pin: Pin = {
-    id: nextPinId(session, label),
-    label,
-    file: lastSnapshot.file,
-    startLine: lastSnapshot.startLine,
-    endLine: lastSnapshot.endLine,
-    note,
-    status: 'open',
-    source: 'user',
-    round: session.round,
-    seen: true,
-    anchor: lastSnapshot.anchor,
-  };
-  session.pins.push(pin);
   await persist();
   tree.refresh();
   refreshDecorations();

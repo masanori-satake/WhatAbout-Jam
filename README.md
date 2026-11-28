@@ -1,6 +1,6 @@
 # WhatAbout-Jam
 
-[![Version](https://img.shields.io/badge/version-v1.1.1-blue.svg)](package.json)
+[![Version](https://img.shields.io/badge/version-v1.2.0-blue.svg)](package.json)
 [![Visual Studio Marketplace](https://vsmarketplacebadges.dev/version/masanori-satake.whatabout-jam.svg?label=Marketplace&color=blue)](https://marketplace.visualstudio.com/items?itemName=masanori-satake.whatabout-jam)
 [![Open VSX](https://img.shields.io/open-vsx/v/masanori-satake/whatabout-jam?label=Open%20VSX)](https://open-vsx.org/extension/masanori-satake/whatabout-jam)
 [![GitHub release (latest by date)](https://img.shields.io/github/v/release/masanori-satake/WhatAbout-Jam)](https://github.com/masanori-satake/WhatAbout-Jam/releases)
@@ -18,7 +18,7 @@
 
 Explaining *where* you mean in words is surprisingly expensive: "the second check in the list built near the top of `ci_checks.py`, the one that runs the version script…" — and when the AI misunderstands, you pay again to correct it. Pointing is cheaper. You already think "what about here?" — WhatAbout-Jam makes that gesture work with an AI agent.
 
-Current version: **v1.1.1**
+Current version: **v1.2.0**
 
 ---
 
@@ -66,7 +66,7 @@ Uninstalling: VS Code extensions cannot delete files when they are uninstalled. 
 <a id="en-how-to-use"></a>
 ### 🚀 How to Use
 
-1. **You pin.** Select a range in the editor and pin it from the **WhatAbout: Pin Composer** in the Explorer (or via the editor right-click menu: **Add Pin to Current Label** / **Start New Label**). Choose the label, write a note if the pin needs one, and press **Add Pin**.
+1. **You pin.** Select a range in the editor and pin it from the **WhatAbout: Pin Composer** in the Explorer (or via the editor right-click menu: **Add Pin to Current Label** / **Start New Label**). Choose one or more labels — the same spot can carry several concerns at once, and gets one pin per label — write a note if the pin needs one, and press **Add Pin**.
 
    ![Pin composer](images/composer.png)
 
@@ -176,7 +176,7 @@ MIT — see [LICENSE](LICENSE).
 
 「どこ」の説明は、言葉にすると意外に高くつきます。「`ci_checks.py` の上の方で組み立てているチェック一覧の2番目、バージョンのスクリプトを回すやつ…」— しかも AI が取り違えれば、訂正にもう一度コストがかかります。指す方が安い。人はもともと「ここはどう？」と指しながら話しています。WhatAbout-Jam は、その身振りを AI エージェントとの間でも使えるようにします。
 
-Current version: **v1.1.1**
+Current version: **v1.2.0**
 
 ---
 
@@ -224,7 +224,7 @@ Visual Studio Marketplace または Open VSX からインストールしてく�
 <a id="ja-how-to-use"></a>
 ### 🚀 使い方
 
-1. **あなたがピンを打つ。** エディタで範囲を選んで、エクスプローラーの **WhatAbout: Pin Composer** からピンを打ちます（エディタの右クリックメニュー「現在のラベルにピンを追加」「新しいラベルを開始」からも開始できます）。ラベルを選び、必要ならメモを書いて「ピンを追加」を押します。
+1. **あなたがピンを打つ。** エディタで範囲を選んで、エクスプローラーの **WhatAbout: Pin Composer** からピンを打ちます（エディタの右クリックメニュー「現在のラベルにピンを追加」「新しいラベルを開始」からも開始できます）。ラベルは複数選べます（同じ箇所に観点の違う心配が重なるときは、ラベルごとにピンが1本ずつ付きます）。必要ならメモを書いて「ピンを追加」を押します。
 
    ![ピンを打つコンポーザー](images/composer.png)
 
