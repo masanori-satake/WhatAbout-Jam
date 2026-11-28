@@ -105,6 +105,9 @@ function isVsixRelevant(filepath) {
     '.jules/',
     'docs/',
     'scripts/',
+    // README screenshots: excluded from the package by .vscodeignore
+    // (they resolve from the repository), so they need no bump.
+    'images/',
   ];
   const ignoredFiles = new Set([
     '.gitignore',
