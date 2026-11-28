@@ -49,6 +49,21 @@ decisions next to the code.
   and instruct the AI to respond, and write pin notes, in the language
   the user is using.
 
+## Skill deployment
+
+- Pins are workspace state and live in the workspace (`.jam/`). The
+  bundled Skills are tools, not state, so since 1.1.0 they are deployed
+  to the personal skill folders — `~/.agents/skills/` (Copilot) and
+  `~/.kiro/skills/` (Kiro) — once per machine, shared by every
+  workspace, and updated in one place. A manifest in each skills root
+  tracks the deployed version and file hashes.
+- The 1.0.x per-workspace deployments are migrated automatically:
+  unmodified copies are removed once the personal deployment is in
+  place; edited copies are left with a warning.
+- VS Code gives extensions no uninstall hook, so removal is a manual
+  command ("Remove Bundled Skills") that deletes only files verifiably
+  deployed by the extension.
+
 ## Anchoring
 
 - When a pinned file changes, pins are relocated by anchor text (exact

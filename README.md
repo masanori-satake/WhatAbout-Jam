@@ -1,6 +1,6 @@
 # WhatAbout-Jam
 
-[![Version](https://img.shields.io/badge/version-v1.0.2-blue.svg)](package.json)
+[![Version](https://img.shields.io/badge/version-v1.1.0-blue.svg)](package.json)
 [![Visual Studio Marketplace](https://vsmarketplacebadges.dev/version/masanori-satake.whatabout-jam.svg?label=Marketplace&color=blue)](https://marketplace.visualstudio.com/items?itemName=masanori-satake.whatabout-jam)
 [![Open VSX](https://img.shields.io/open-vsx/v/masanori-satake/whatabout-jam?label=Open%20VSX)](https://open-vsx.org/extension/masanori-satake/whatabout-jam)
 [![GitHub release (latest by date)](https://img.shields.io/github/v/release/masanori-satake/WhatAbout-Jam)](https://github.com/masanori-satake/WhatAbout-Jam/releases)
@@ -18,7 +18,7 @@
 
 Explaining *where* you mean in words is surprisingly expensive: "the second check in the list built near the top of `ci_checks.py`, the one that runs the version script…" — and when the AI misunderstands, you pay again to correct it. Pointing is cheaper. You already think "what about here?" — WhatAbout-Jam makes that gesture work with an AI agent.
 
-Current version: **v1.0.2**
+Current version: **v1.1.0**
 
 ---
 
@@ -47,7 +47,7 @@ Current version: **v1.0.2**
 - **Anchors, not just line numbers** — each pin remembers its text and surrounding context, so it follows the code when lines are inserted above it; a pin whose text is gone is honestly marked *lost*.
 - **Label ownership** — the AI never adds pins to your labels. Its answers get their own labels (`Re: …`), so your groups keep their meaning.
 - **Pins persist** until you delete them or end the session — an exchange can span days. Deleted pin ids are remembered, so a stale return file can never resurrect a pin you removed.
-- **Bundled Skills, kept current** — the two Skills are deployed into `.agents/skills/` in your workspace; when the extension updates, unmodified deployed Skills are refreshed automatically, and a view-title button forces an update any time.
+- **Bundled Skills, kept current** — the two Skills are deployed into your personal skill folders (`~/.agents/skills/` for Copilot, `~/.kiro/skills/` for Kiro), so they work in every workspace; when the extension updates, unmodified deployed Skills are refreshed automatically, and a view-title button forces an update any time.
 - **Localised UI** — view contents follow the VS Code display language: Japanese when the display language is Japanese, English otherwise.
 
 ---
@@ -57,7 +57,9 @@ Current version: **v1.0.2**
 
 Install from the Visual Studio Marketplace or Open VSX, or install the `.vsix` file from the GitHub release with **Extensions: Install from VSIX…**. Updates arrive through the marketplace as usual.
 
-The bundled Skills are per-workspace: run **WhatAbout: Install Bundled Skills into Workspace** once in each workspace where you want to jam. After an extension update, deployed Skills that you have not edited are refreshed automatically at startup; edited ones are left alone and you will be asked.
+The bundled Skills live in your personal folders: run **WhatAbout: Install Bundled Skills (Personal Folders)** once per machine, and they are available in every workspace. After an extension update, deployed Skills that you have not edited are refreshed automatically at startup; edited ones are left alone and you will be asked. Deployments made into individual workspaces by version 1.0.x are migrated automatically (edited copies are left in place, with a warning).
+
+Uninstalling: VS Code extensions cannot delete files when they are uninstalled. If you want the Skills gone too, run **WhatAbout: Remove Bundled Skills** before uninstalling — it removes only the files the extension deployed.
 
 ---
 
@@ -97,7 +99,8 @@ All commands live under the **WhatAbout** category in the Command Palette.
 | Delete Pin | Delete a pin permanently. |
 | Delete Label (and Its Pins) | Delete a label together with its pins. |
 | End Session (Discard All Pins) | Clear every pin and start over. |
-| Install Bundled Skills into Workspace | Deploy the bundled Skills into `.agents/skills/`. |
+| Install Bundled Skills (Personal Folders) | Deploy the bundled Skills into `~/.agents/skills/` and `~/.kiro/skills/`. |
+| Remove Bundled Skills | Remove the deployed Skills from your personal folders (run this before uninstalling). |
 | Update Bundled Skills to Latest | Overwrite deployed Skills with the bundled versions. |
 | Refresh | Refresh the pins view and decorations. |
 
@@ -128,8 +131,8 @@ This extension has no settings. Everything happens in the two Explorer views, an
 | `.jam/pins.json` | The canonical pin data (machine-readable). |
 | `.jam/session.md` | A human-readable sheet of the same pins, regenerated on every change. |
 | `.jam/return.json` | The AI's return drop; consumed (deleted) by the extension once merged. |
-| `.agents/skills/whatabout-send/` | The send Skill (bundled). |
-| `.agents/skills/whatabout-return/` | The return Skill and its validating writer script (bundled). |
+| `~/.agents/skills/whatabout-send/` and `~/.kiro/skills/whatabout-send/` | The send Skill (bundled), deployed to your personal folders. |
+| `~/.agents/skills/whatabout-return/` and `~/.kiro/skills/whatabout-return/` | The return Skill and its validating writer script (bundled), deployed to your personal folders. |
 
 Pin files are workspace-relative only: pins that try to point outside the workspace are rejected.
 
@@ -173,7 +176,7 @@ MIT — see [LICENSE](LICENSE).
 
 「どこ」の説明は、言葉にすると意外に高くつきます。「`ci_checks.py` の上の方で組み立てているチェック一覧の2番目、バージョンのスクリプトを回すやつ…」— しかも AI が取り違えれば、訂正にもう一度コストがかかります。指す方が安い。人はもともと「ここはどう？」と指しながら話しています。WhatAbout-Jam は、その身振りを AI エージェントとの間でも使えるようにします。
 
-Current version: **v1.0.2**
+Current version: **v1.1.0**
 
 ---
 
@@ -202,7 +205,7 @@ Current version: **v1.0.2**
 - **行番号ではなくアンカー** — 各ピンは本文と前後の文脈を覚えているので、上に行が挿入されてもコードに追随します。本文が見つからなくなったピンは、正直に「行方不明」と表示されます。
 - **ラベルの所有権** — AI があなたのラベルにピンを足すことはありません。回答は AI 自身のラベル（`Re: …`）に入るので、あなたのグループの意味が汚れません。
 - **ピンは残り続ける** — あなたが消すかセッションを終えるまで消えません。往復は日をまたげます。消したピンの ID は記録され、古い戻りファイルから復活することはありません。
-- **同梱 Skills は自動で最新に** — 2つの Skill はワークスペースの `.agents/skills/` に展開されます。拡張機能が更新されると、あなたが編集していない展開済み Skill は自動で差し替わり、ビュータイトルのボタンからいつでも強制更新できます。
+- **同梱 Skills は自動で最新に** — 2つの Skill は個人領域（Copilot 用の `~/.agents/skills/` と Kiro 用の `~/.kiro/skills/`）に展開されるので、すべてのワークスペースで使えます。拡張機能が更新されると、あなたが編集していない展開済み Skill は自動で差し替わり、ビュータイトルのボタンからいつでも強制更新できます。
 - **UI の言語追随** — ビューの中身は VS Code の表示言語に従います（日本語なら日本語、それ以外は英語）。
 
 ---
@@ -212,7 +215,9 @@ Current version: **v1.0.2**
 
 Visual Studio Marketplace または Open VSX からインストールしてください。GitHub リリースの `.vsix` を **Extensions: Install from VSIX…** で入れることもできます。アップデートは通常通りマーケットプレイス経由で届きます。
 
-同梱 Skills はワークスペース単位です。Jam を使いたいワークスペースごとに、一度だけ **WhatAbout: 同梱 Skills をワークスペースに展開** を実行してください。拡張機能の更新後は、編集していない展開済み Skill は起動時に自動で差し替わります（編集済みのものはそのままで、確認が入ります）。
+同梱 Skills は個人領域に置かれます。マシンごとに一度だけ **WhatAbout: 同梱 Skills を個人領域に展開** を実行すれば、すべてのワークスペースで使えます。拡張機能の更新後は、編集していない展開済み Skill は起動時に自動で差し替わります（編集済みのものはそのままで、確認が入ります）。1.0.x でワークスペースごとに展開された Skills は自動で個人領域へ移行されます（編集済みのコピーは警告のうえ、そのまま残ります）。
+
+アンインストールについて: VS Code の拡張機能は、アンインストール時にファイルを削除できません。Skills も一緒に消したい場合は、アンインストールの前に **WhatAbout: 同梱 Skills を個人領域から削除** を実行してください（拡張機能が展開したファイルだけを削除します）。
 
 ---
 
@@ -252,7 +257,8 @@ Visual Studio Marketplace または Open VSX からインストールしてく�
 | ピンを削除 | ピンを完全に削除します。 |
 | ラベルを削除（ピンも一緒に） | ラベルをそのピンごと削除します。 |
 | セッションを終了（すべてのピンを破棄） | 全ピンを消して最初から始めます。 |
-| 同梱 Skills をワークスペースに展開 | 同梱 Skill を `.agents/skills/` に展開します。 |
+| 同梱 Skills を個人領域に展開 | 同梱 Skill を `~/.agents/skills/` と `~/.kiro/skills/` に展開します。 |
+| 同梱 Skills を個人領域から削除 | 展開済みの同梱 Skill を個人領域から削除します（アンインストール前に実行してください）。 |
 | 同梱 Skills を最新版に更新 | 展開済み Skill を同梱版で上書きします。 |
 | 更新 | ピンのビューと装飾を再表示します。 |
 
@@ -283,8 +289,8 @@ Visual Studio Marketplace または Open VSX からインストールしてく�
 | `.jam/pins.json` | ピンの正本データ（機械可読）。 |
 | `.jam/session.md` | 同じピンの人間向けシート。変更のたびに再生成されます。 |
 | `.jam/return.json` | AI からの戻り置き場。取り込み後に拡張機能が消費（削除）します。 |
-| `.agents/skills/whatabout-send/` | 送信用 Skill（同梱）。 |
-| `.agents/skills/whatabout-return/` | 戻り用 Skill と、その検証付き書き込みスクリプト（同梱）。 |
+| `~/.agents/skills/whatabout-send/` と `~/.kiro/skills/whatabout-send/` | 送信用 Skill（同梱）。個人領域に展開されます。 |
+| `~/.agents/skills/whatabout-return/` と `~/.kiro/skills/whatabout-return/` | 戻り用 Skill と、その検証付き書き込みスクリプト（同梱）。個人領域に展開されます。 |
 
 ピンのファイルはワークスペース相対のみです。ワークスペースの外を指すピンは拒否されます。
 

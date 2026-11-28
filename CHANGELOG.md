@@ -83,3 +83,9 @@ First store release candidate.
 ## [1.0.2] - 2026-11-29
 
 - Aligned `.vscodeignore` with the series template: CI workflows, helper scripts, design docs and lint/hook configs are no longer bundled into the VSIX. The package now contains only the runtime, the bundled Skills, and the store documents. First published release.
+
+## [1.1.0] - 2026-11-29
+
+- The bundled Skills are now deployed to your personal skill folders (`~/.agents/skills/` for Copilot, `~/.kiro/skills/` for Kiro) instead of into each workspace: install once per machine, use them in every workspace, update them in one place. Per-workspace deployments made by 1.0.x are migrated automatically — unmodified copies are removed once the personal deployment is in place; edited copies are left with a warning.
+- New command **Remove Bundled Skills**: deletes the deployed Skills from the personal folders (only files the extension itself deployed; edited files ask first). Run it before uninstalling — VS Code extensions cannot delete files on uninstall.
+- The return Skill now points at the writer script in the personal skill folder.

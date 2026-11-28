@@ -21,11 +21,13 @@ Do not hand-write the return JSON. Use the bundled script, which validates every
 
    - **Label ownership**: a label belongs to whoever pinned under it first. Never reuse a label that holds the user's pins — your pins would pollute the user's grouping. For locations that answer or relate to a user label, take a **new** label and name it `Re: <label> — <topic>` (for example `Re: C — root check improvements`). You may reuse a label that holds only your own earlier pins. If you pass a user label anyway, the script remaps it to a fresh label and reports the remap.
    - Lines are 1-based and must be lines you actually verified in the file.
-3. Run the script from the workspace root:
+3. Run the script bundled with this skill — it sits next to this SKILL.md in the personal skill folder — from the workspace root (the script reads and writes `.jam/` relative to the current directory):
 
 ```
-node .agents/skills/whatabout-return/write-pins.mjs .jam/return-input.json
+node ~/.agents/skills/whatabout-return/write-pins.mjs .jam/return-input.json
 ```
+
+   If you loaded this skill from `~/.kiro/skills` instead, use that path: `node ~/.kiro/skills/whatabout-return/write-pins.mjs .jam/return-input.json`.
 
    It prints `{ "written": n, "errors": [...] }`. If there are errors, fix those entries and run it again.
 4. In your reply text, briefly say that the locations are pinned.

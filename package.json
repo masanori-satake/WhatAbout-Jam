@@ -58,6 +58,11 @@
         "icon": "$(cloud-download)"
       },
       {
+        "command": "whatabout.removeSkills",
+        "title": "%cmd.removeSkills%",
+        "category": "WhatAbout"
+      },
+      {
         "command": "whatabout.deletePin",
         "title": "%cmd.deletePin%",
         "category": "WhatAbout",
@@ -170,7 +175,7 @@
     "typecheck": "tsc --noEmit",
     "watch": "node esbuild.mjs --watch"
   },
-  "version": "1.0.2",
+  "version": "1.1.0",
   "icon": "icon.png",
   "keywords": [
     "ai",

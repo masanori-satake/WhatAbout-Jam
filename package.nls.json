@@ -9,7 +9,8 @@
   "cmd.deletePin": "Delete Pin",
   "cmd.deleteLabel": "Delete Label (and Its Pins)",
   "cmd.clearSession": "End Session (Discard All Pins)",
-  "cmd.installSkills": "Install Bundled Skills into Workspace",
+  "cmd.installSkills": "Install Bundled Skills (Personal Folders)",
+  "cmd.removeSkills": "Remove Bundled Skills",
   "cmd.refresh": "Refresh",
   "cmd.updateSkills": "Update Bundled Skills to Latest",
   "cmd.revealPin": "Reveal Pin"
