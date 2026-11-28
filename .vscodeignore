@@ -1,12 +1,47 @@
+# VSIX パッケージから除外するファイル (Files excluded from the VSIX package)
+# 拡張機能の実行に必要なもの（ビルド成果物、package.json、README、CHANGELOG、LICENSE、
+# アイコン、l10n、同梱 Skills）だけを同梱する。同梱内容は `npx vsce ls` で確認できる。
+
+# 開発環境・テスト (Development & test)
 .vscode/**
-src/**
+.vscode-test/**
+**/.vscode-test.*
+__tests__/**
 test/**
 dist-test/**
-**/*.ts
+coverage/**
+
+# ソース・ビルド設定 (Sources & build config)
+src/**
 **/*.map
+**/*.ts
+**/tsconfig.json
+**/eslint.config.mjs
+.eslintrc.*
 esbuild.mjs
-tsconfig.json
+pnpm-lock.yaml
+vsc-extension-quickstart.md
+
+# CI・リポジトリ管理 (CI & repository management)
+.git/**
+.github/**
 .gitignore
+.editorconfig
+.markdownlint.json
+.pre-commit-config.yaml
+.pre-commit-ci.yaml
+scripts/**
+docs/**
+*.vsix
+
+# AI エージェント・ツール関連 (AI agent & tool files)
+AGENTS.md
+.agents/**
+.jules/**
+.kilo/**
+.kiro/**
+.codiumai.toml
+
+# 開発用スクリーンショット (Development screenshots; README images resolve from the repository)
 smoke-*.png
 images/**
-*.vsix

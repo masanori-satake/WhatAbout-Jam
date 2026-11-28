@@ -78,4 +78,8 @@ First store release candidate.
 
 ## [1.0.1] - 2026-11-29
 
-- Fixed the release packaging: `package.json` now declares `vscode:prepublish`, so the release workflow builds the extension bundle before packaging. The 1.0.0 release run failed at the packaging step (missing `dist/extension.js`) before anything was published, so 1.0.1 is the first published release; there are no functional changes.
+- Fixed the release packaging: `package.json` now declares `vscode:prepublish`, so the release workflow builds the extension bundle before packaging. The 1.0.0 release run failed at the packaging step (missing `dist/extension.js`) before anything was published, so this version was never published either; there are no functional changes.
+
+## [1.0.2] - 2026-11-29
+
+- Aligned `.vscodeignore` with the series template: CI workflows, helper scripts, design docs and lint/hook configs are no longer bundled into the VSIX. The package now contains only the runtime, the bundled Skills, and the store documents. First published release.
