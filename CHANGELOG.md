@@ -89,3 +89,8 @@ First store release candidate.
 - The bundled Skills are now deployed to your personal skill folders (`~/.agents/skills/` for Copilot, `~/.kiro/skills/` for Kiro) instead of into each workspace: install once per machine, use them in every workspace, update them in one place. Per-workspace deployments made by 1.0.x are migrated automatically — unmodified copies are removed once the personal deployment is in place; edited copies are left with a warning.
 - New command **Remove Bundled Skills**: deletes the deployed Skills from the personal folders (only files the extension itself deployed; edited files ask first). Run it before uninstalling — VS Code extensions cannot delete files on uninstall.
 - The return Skill now points at the writer script in the personal skill folder.
+
+## [1.1.1] - 2026-11-29
+
+- First-run offer: when the bundled Skills are not deployed anywhere yet, the extension now offers once at startup to deploy them to the personal folders (declining is remembered; the Install command stays available). In 1.1.0 a fresh install in a workspace without a legacy deployment got no deployment and no hint, so agents could not find the Skills.
+- The Install / Update Skills commands are state-aware: no confirmation when nothing is deployed yet or when everything is already current (the message says so instead), and the overwrite warning appears only when edited files would actually be overwritten.

@@ -81,15 +81,21 @@ const STRINGS = {
     'WhatAbout: 削除できる同梱 Skills はありませんでした',
     'WhatAbout: No bundled Skills to remove',
   ],
-  'skills.overwriteConfirm': [
-    'WhatAbout: 展開済みの Skills を同梱の最新版で上書きしますか？',
-    'WhatAbout: Overwrite the deployed Skills with the latest bundled version?',
+  'skills.offerInstall': [
+    'WhatAbout: AI と場所を指し合うためのスキル（AI への指示書ファイル）を、共通の置き場 ~/.agents/skills と ~/.kiro/skills にコピーしますか？ どのプロジェクトでも使えるようになります',
+    'WhatAbout: Copy the WhatAbout skills (instruction files for your AI agent) to the shared skill folders ~/.agents/skills and ~/.kiro/skills? They will then work in every project.',
+  ],
+  'skills.alreadyCurrent': [
+    'WhatAbout: 同梱 Skills は既に最新です（{0}）',
+    'WhatAbout: The bundled Skills are already up to date ({0})',
   ],
   'skills.updatedLatest': [
     'WhatAbout: Skills を最新版に更新しました',
     'WhatAbout: Skills updated to the latest version',
   ],
   'common.overwrite': ['上書きする', 'Overwrite'],
+  'common.deploy': ['コピーする', 'Copy'],
+  'common.later': ['後で', 'Later'],
   'common.skip': ['しない', 'Skip'],
   'common.cancel': ['キャンセル', 'Cancel'],
   'common.delete': ['削除する', 'Delete'],
