@@ -94,3 +94,7 @@ First store release candidate.
 
 - First-run offer: when the bundled Skills are not deployed anywhere yet, the extension now offers once at startup to deploy them to the personal folders (declining is remembered; the Install command stays available). In 1.1.0 a fresh install in a workspace without a legacy deployment got no deployment and no hint, so agents could not find the Skills.
 - The Install / Update Skills commands are state-aware: no confirmation when nothing is deployed yet or when everything is already current (the message says so instead), and the overwrite warning appears only when edited files would actually be overwritten.
+
+## [1.2.0] - 2026-11-29
+
+- The Pin Composer now accepts multiple labels for one selection: label chips toggle, and pressing Add Pin creates one pin per selected label, so the same location can carry several concerns at once (for example A: wording worries and B: logic worries). A new label can be combined with existing ones. The pin format and the bundled Skills are unchanged — the editor, the Pins view and the return path already supported several pins on one location.

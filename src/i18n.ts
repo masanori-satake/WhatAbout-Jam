@@ -16,6 +16,11 @@ const STRINGS = {
   ],
   'composer.selection': ['選択中', 'Selection'],
   'composer.label': ['ラベル', 'Label'],
+  'composer.labelsHint': ['（複数選べます）', '(you can select several)'],
+  'composer.needLabel': [
+    'ラベルを1つ以上選ぶか、新規ラベルに名前を付けてください',
+    'Select at least one label, or name a new one',
+  ],
   'composer.newLabelName': [
     '新しいラベルの名前（例：同じ現象）',
     'Name for the new label (e.g. Same phenomenon)',
