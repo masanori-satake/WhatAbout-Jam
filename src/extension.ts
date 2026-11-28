@@ -632,6 +632,20 @@ async function maybeUpdateSkills(
     if (root && (await checkLegacyWorkspaceSkills(root)) !== 'none') {
       await deploySkills(context.extensionUri, version);
       void vscode.window.showInformationMessage(t('skills.migrated'));
+    } else if (!context.globalState.get<boolean>('skillsPromptDeclined')) {
+      // First run with no deployment anywhere: offer once. Declining is
+      // remembered; the Install command stays available regardless.
+      const choice = await vscode.window.showInformationMessage(
+        t('skills.offerInstall'),
+        t('common.deploy'),
+        t('common.later'),
+      );
+      if (choice === t('common.deploy')) {
+        await deploySkills(context.extensionUri, version);
+        void vscode.window.showInformationMessage(t('skills.deployed'));
+      } else {
+        await context.globalState.update('skillsPromptDeclined', true);
+      }
     }
   }
   await retireLegacyWorkspaceSkills(context);
@@ -795,26 +809,37 @@ export async function activate(
     refreshDecorations();
   });
 
-  const doDeploy = async (message: string): Promise<void> => {
+  // State-aware deploy shared by the Install and Update commands: no
+  // confirmation unless edited files would actually be overwritten, and
+  // no "overwrite" wording when nothing is deployed yet.
+  const deployWithGuard = async (): Promise<void> => {
     const version = String(context.extension.packageJSON.version);
+    const state = await checkSkills(version);
+    if (state.kind === 'current') {
+      void vscode.window.showInformationMessage(
+        t('skills.alreadyCurrent', version),
+      );
+      return;
+    }
+    if (state.kind === 'updateAvailable' && state.modified) {
+      const choice = await vscode.window.showWarningMessage(
+        t('skills.modifiedWarn'),
+        t('common.overwrite'),
+        t('common.cancel'),
+      );
+      if (choice !== t('common.overwrite')) return;
+    }
     await deploySkills(context.extensionUri, version);
     await retireLegacyWorkspaceSkills(context);
-    void vscode.window.showInformationMessage(message);
+    void vscode.window.showInformationMessage(
+      state.kind === 'notInstalled'
+        ? t('skills.deployed')
+        : t('skills.updatedLatest'),
+    );
   };
 
-  reg('whatabout.installSkills', async () => {
-    await doDeploy(t('skills.deployed'));
-  });
-
-  reg('whatabout.updateSkills', async () => {
-    const choice = await vscode.window.showWarningMessage(
-      t('skills.overwriteConfirm'),
-      t('common.overwrite'),
-      t('common.cancel'),
-    );
-    if (choice !== t('common.overwrite')) return;
-    await doDeploy(t('skills.updatedLatest'));
-  });
+  reg('whatabout.installSkills', deployWithGuard);
+  reg('whatabout.updateSkills', deployWithGuard);
 
   reg('whatabout.removeSkills', async () => {
     const choice = await vscode.window.showWarningMessage(

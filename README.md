@@ -1,6 +1,6 @@
 # WhatAbout-Jam
 
-[![Version](https://img.shields.io/badge/version-v1.1.0-blue.svg)](package.json)
+[![Version](https://img.shields.io/badge/version-v1.1.1-blue.svg)](package.json)
 [![Visual Studio Marketplace](https://vsmarketplacebadges.dev/version/masanori-satake.whatabout-jam.svg?label=Marketplace&color=blue)](https://marketplace.visualstudio.com/items?itemName=masanori-satake.whatabout-jam)
 [![Open VSX](https://img.shields.io/open-vsx/v/masanori-satake/whatabout-jam?label=Open%20VSX)](https://open-vsx.org/extension/masanori-satake/whatabout-jam)
 [![GitHub release (latest by date)](https://img.shields.io/github/v/release/masanori-satake/WhatAbout-Jam)](https://github.com/masanori-satake/WhatAbout-Jam/releases)
@@ -18,7 +18,7 @@
 
 Explaining *where* you mean in words is surprisingly expensive: "the second check in the list built near the top of `ci_checks.py`, the one that runs the version script…" — and when the AI misunderstands, you pay again to correct it. Pointing is cheaper. You already think "what about here?" — WhatAbout-Jam makes that gesture work with an AI agent.
 
-Current version: **v1.1.0**
+Current version: **v1.1.1**
 
 ---
 
@@ -57,7 +57,7 @@ Current version: **v1.1.0**
 
 Install from the Visual Studio Marketplace or Open VSX, or install the `.vsix` file from the GitHub release with **Extensions: Install from VSIX…**. Updates arrive through the marketplace as usual.
 
-The bundled Skills live in your personal folders: run **WhatAbout: Install Bundled Skills (Personal Folders)** once per machine, and they are available in every workspace. After an extension update, deployed Skills that you have not edited are refreshed automatically at startup; edited ones are left alone and you will be asked. Deployments made into individual workspaces by version 1.0.x are migrated automatically (edited copies are left in place, with a warning).
+The bundled Skills live in your personal folders: on first run the extension offers to deploy them, and **WhatAbout: Install Bundled Skills (Personal Folders)** runs the deployment any time. Deploy once per machine, and they are available in every workspace. After an extension update, deployed Skills that you have not edited are refreshed automatically at startup; edited ones are left alone and you will be asked. Deployments made into individual workspaces by version 1.0.x are migrated automatically (edited copies are left in place, with a warning).
 
 Uninstalling: VS Code extensions cannot delete files when they are uninstalled. If you want the Skills gone too, run **WhatAbout: Remove Bundled Skills** before uninstalling — it removes only the files the extension deployed.
 
@@ -176,7 +176,7 @@ MIT — see [LICENSE](LICENSE).
 
 「どこ」の説明は、言葉にすると意外に高くつきます。「`ci_checks.py` の上の方で組み立てているチェック一覧の2番目、バージョンのスクリプトを回すやつ…」— しかも AI が取り違えれば、訂正にもう一度コストがかかります。指す方が安い。人はもともと「ここはどう？」と指しながら話しています。WhatAbout-Jam は、その身振りを AI エージェントとの間でも使えるようにします。
 
-Current version: **v1.1.0**
+Current version: **v1.1.1**
 
 ---
 
@@ -215,7 +215,7 @@ Current version: **v1.1.0**
 
 Visual Studio Marketplace または Open VSX からインストールしてください。GitHub リリースの `.vsix` を **Extensions: Install from VSIX…** で入れることもできます。アップデートは通常通りマーケットプレイス経由で届きます。
 
-同梱 Skills は個人領域に置かれます。マシンごとに一度だけ **WhatAbout: 同梱 Skills を個人領域に展開** を実行すれば、すべてのワークスペースで使えます。拡張機能の更新後は、編集していない展開済み Skill は起動時に自動で差し替わります（編集済みのものはそのままで、確認が入ります）。1.0.x でワークスペースごとに展開された Skills は自動で個人領域へ移行されます（編集済みのコピーは警告のうえ、そのまま残ります）。
+同梱 Skills は個人領域に置かれます。初回起動時に展開の提案が出ます（**WhatAbout: 同梱 Skills を個人領域に展開** からいつでも実行できます）。マシンごとに一度展開すれば、すべてのワークスペースで使えます。拡張機能の更新後は、編集していない展開済み Skill は起動時に自動で差し替わります（編集済みのものはそのままで、確認が入ります）。1.0.x でワークスペースごとに展開された Skills は自動で個人領域へ移行されます（編集済みのコピーは警告のうえ、そのまま残ります）。
 
 アンインストールについて: VS Code の拡張機能は、アンインストール時にファイルを削除できません。Skills も一緒に消したい場合は、アンインストールの前に **WhatAbout: 同梱 Skills を個人領域から削除** を実行してください（拡張機能が展開したファイルだけを削除します）。
 
