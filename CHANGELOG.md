@@ -1,0 +1,77 @@
+# Changelog
+
+## [0.1.0] - 2026-11-28
+
+- First prototype: labelled pins on code ranges, a Pins tree view, gutter badges and highlights.
+- Jam sheet (Markdown) export/import via clipboard, and automatic import of AI pins from `.jam/return.md`.
+- Bundled Skills (`whatabout-send` / `whatabout-return`) deployed into `.agents/skills/`, with automatic refresh on extension update (unmodified Skills only) and a manual update button.
+- Anchor-based pin relocation with an honest "lost" state when a pin's text cannot be found.
+
+## [0.2.0] - 2026-11-28
+
+- The canonical exchange format is now JSON (`.jam/pins.json`); the Markdown sheet remains as a human-readable export.
+- Pins carry a `round` (which exchange they were created in) alongside their `source` (user / AI); both are shown in the tree and on hover, so AI pins read as "mine from an earlier round", not as new requests.
+- AI pins are expected to carry a meaning note (what the location is: redundant, a sample, a decision needed); the note is what the hover shows.
+- The return path now runs through a validating script bundled with the `whatabout-return` skill (`write-pins.mjs`): entries are checked against the real files, anchors are filled by the script, and bad entries are rejected individually instead of sinking the whole file. `.jam/return.json` is watched alongside the legacy `.jam/return.md`.
+- Bundled Skills rewritten in English, with an explicit rule to always respond — and write pin notes — in the language the user is using.
+
+## [0.2.1] - 2026-11-28
+
+- On activation, existing `.jam/return.json` / `.jam/return.md` files are merged once, so AI pins written while the editor was closed (or just before the file watchers were ready) are no longer missed.
+
+## [0.3.0] - 2026-11-28
+
+- Label ownership: a label belongs to whoever pinned under it first. AI pins can no longer be added to a label that holds user pins — in a real trial, AI findings returned under the user's label C and polluted the user's grouping. The return script now remaps such entries to a fresh label named `Re: <label> — <topic>` and reports the remap; the Skills' instructions state the rule as well. Reusing a label that holds only the AI's own pins is still allowed.
+
+## [0.4.0] - 2026-11-28
+
+- AI pins are now impossible to miss. In a real trial, AI pins pointing at different locations (label E) were invisible next to the user's existing pins: gutter icons show only one badge per line, and nothing led the eye to the new pins.
+- End-of-line chips: every label pinned on a line is rendered as text at the end of that line (e.g. `[C] [E]`), with a `●` while an AI pin on the line is still unseen. Labels stack instead of hiding each other.
+- AI pins carry an unseen state: the Pins view shows a badge with the number of unseen AI pins, and the arrival notification gains a "ピンを見る" button that jumps straight to the first unseen pin. Revealing a pin marks it seen.
+
+## [0.5.0] - 2026-11-29
+
+- Pin creation now happens in one place: a "WhatAbout: ピンを打つ" composer form in the side panel. It live-shows the current editor selection, offers labels as chips plus a new-label name field in the same form, a note field, and one Add button. The right-click commands (Start New Label / Add Pin to Current Label) no longer open command-palette input boxes at the top of the window; they focus the composer instead, so the eyes stay in one place while pinning.
+
+## [0.6.0] - 2026-11-29
+
+- Pins can now be deleted individually: hover a pin in the Pins view and click the trash icon (or right-click → Delete Pin). Until now the only options were resolving a pin (kept, greyed) or clearing the whole session — a wrongly placed pin had no way out.
+
+## [0.6.1] - 2026-11-29
+
+- Fix: pin actions were effectively invisible. Resolve Pin had no icon (so its hover button never rendered) and was contributed only to the `inline` group (so it never appeared in the right-click menu either). Resolve Pin now has a check icon and a context-menu entry alongside Delete Pin; both actions appear on hover and on right-click.
+
+## [0.7.0] - 2026-11-29
+
+- Labels no longer outlive their pins. Deleting a label's last pin now removes the label itself (it no longer lingers in the composer chips or blocks its letter), and orphan labels from earlier sessions are pruned on restore.
+- Labels can also be deleted deliberately: right-click a label in the Pins view (or hover for the trash icon) → Delete Label, which removes the label together with its pins after a confirmation.
+
+## [0.7.1] - 2026-11-29
+
+- Fix: editor decorations could survive a pin deletion. When a label was pruned (its last pin deleted) or the session was cleared, the refresh loop only touched current labels, so the removed label's gutter badges and highlights were never cleared and stayed visible until the tab was switched. The refresh now clears every decoration type ever created.
+
+## [0.8.0] - 2026-11-29
+
+- Localisation pass. View titles are now in English in every language ("WhatAbout Pins" / "WhatAbout: Pin Composer") — the composer's Japanese title sat badly next to "WhatAbout Pins". Everything inside the views (composer form, tree suffixes, notifications, confirmations) follows the VS Code display language: Japanese when the display language is Japanese, English otherwise. Manifest strings go through package.nls.json / package.nls.ja.json; runtime strings through a small dictionary keyed on the display language.
+
+## [0.8.1] - 2026-11-29
+
+- Rename the pins view title from "WhatAbout Pins" to "WhatAbout: Pins" so it matches "WhatAbout: Pin Composer".
+
+## [0.8.2] - 2026-11-29
+
+- Fix: deleted AI pins came back after an update or restart. Return files (.jam/return.json / return.md) were merged but never consumed, and merging dedupes by pin id — so once a pin was deleted, its id vanished from pins.json and the stale return file imported it again at the next start as if new (resolved pins and pruned labels returned the same way). Return files are now deleted after they are merged; the return script recreates the file on its next run.
+
+## [0.8.3] - 2026-11-29
+
+- Fix (again, properly): deleted pins could still come back on the first start after updating, because the stale return file left by an older version was merged once before being consumed. Three defences now: (1) deleting a pin, a label or the whole session records the pin ids as tombstones in pins.json, and tombstoned ids are never merged again, whatever file carries them; (2) at startup, a return file older than the last saved pins.json is consumed without merging — it has already been incorporated, so anything it lists that the session lacks was deleted on purpose; (3) the return script drops tombstoned pins when it rewrites return.json, and deleting also removes any return file still on disk.
+
+## [1.0.0] - 2026-11-29
+
+First store release candidate.
+
+- Everything from the 0.1–0.8 prototype rounds, hardened for release:
+  labelled pins with a side-panel composer, two-way pointing via the bundled whatabout-send / whatabout-return Skills, rounds and source on every pin, end-of-line chips with unseen markers, anchor-based relocation, label ownership, persistent pins with tombstoned deletions, and a localised UI (Japanese / English).
+- Security pass: pins can only point at workspace-relative paths (absolute paths and '..' segments are rejected in the JSON format, the Markdown sheet and the return script); pin notes are escaped before rendering in Markdown hovers; the return script refuses paths that escape the workspace.
+- Store readiness: extension icon drawn to the series design grammar (common-design GUIDE: rounded square, white line work, one accent — Jam's own plum ground with a lavender accent point; motif: two pins converging on one shared point), MIT LICENSE file, categories and keywords, and a README in the series format (badges, centred language switch, anchored sections, English / Japanese). Screenshots and development fixtures are no longer bundled into the VSIX.
+- View title tidy-up: the Start New Label button duplicated the pin composer's new-label chip and was removed from the view title; Copy Jam Sheet is now an icon button with a tooltip.

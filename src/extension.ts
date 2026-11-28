@@ -1,0 +1,810 @@
+import * as vscode from 'vscode';
+import { relocate } from './anchor';
+import { ComposerProvider } from './composer';
+import { t } from './i18n';
+import { anchorFromLines } from './pins';
+import { parsePinsJson, sessionFromDocument, toPinsJson } from './exchange';
+import {
+  emptySession,
+  ensureLabel,
+  mergeAiPins,
+  nextPinId,
+  pruneLabels,
+  startLabel,
+  type Pin,
+  type Session,
+  PinAnchor,
+} from './pins';
+import { parseSheet, toSheet } from './sheet';
+import { checkSkills, deploySkills } from './skills';
+
+const LABEL_COLORS = [
+  '#e06c60', '#61afef', '#98c379', '#e5c07b', '#c678dd',
+  '#56b6c2', '#d19a66', '#abb2bf', '#7f9e6e', '#b56576',
+];
+
+interface StoredState {
+  session: Session;
+}
+
+let session: Session = emptySession();
+let unreadLines: string[] = [];
+let tree: PinTreeProvider;
+let treeView: vscode.TreeView<TreeNode>;
+let eolDecorationType: vscode.TextEditorDecorationType;
+let composer: ComposerProvider;
+
+interface SelectionSnapshot {
+  file: string;
+  startLine: number;
+  endLine: number;
+  anchor: PinAnchor;
+}
+let lastSnapshot: SelectionSnapshot | null = null;
+
+function updateSnapshot(editor: vscode.TextEditor | undefined): void {
+  if (!editor || editor.document.uri.scheme !== 'file') {
+    lastSnapshot = null;
+    composer?.setSelection(null);
+    return;
+  }
+  const doc = editor.document;
+  const rel = vscode.workspace.asRelativePath(doc.uri, false);
+  if (rel.startsWith('..') || rel === doc.uri.fsPath) {
+    lastSnapshot = null;
+    composer?.setSelection(null);
+    return;
+  }
+  const sel = editor.selection;
+  const startLine = sel.start.line + 1;
+  const endLine = sel.end.line + 1;
+  const lines = doc.getText().split('\n');
+  lastSnapshot = {
+    file: rel,
+    startLine,
+    endLine,
+    anchor: anchorFromLines(lines, startLine, endLine),
+  };
+  composer?.setSelection(
+    `${rel}:${startLine}` + (endLine > startLine ? `-${endLine}` : ''),
+  );
+}
+
+async function addPinFromComposer(
+  labelId: string | null,
+  newLabelName: string,
+  note: string,
+): Promise<string | null> {
+  if (!wsRoot()) return t('composer.needWorkspace');
+  if (!lastSnapshot) return t('composer.noSelection');
+  let label: string;
+  if (labelId) {
+    label = labelId;
+  } else {
+    label = startLabel(session, newLabelName);
+  }
+  const pin: Pin = {
+    id: nextPinId(session, label),
+    label,
+    file: lastSnapshot.file,
+    startLine: lastSnapshot.startLine,
+    endLine: lastSnapshot.endLine,
+    note,
+    status: 'open',
+    source: 'user',
+    round: session.round,
+    seen: true,
+    anchor: lastSnapshot.anchor,
+  };
+  session.pins.push(pin);
+  await persist();
+  tree.refresh();
+  refreshDecorations();
+  composer?.setLabels(session.labels);
+  return null;
+}
+let output: vscode.OutputChannel;
+const decorationTypes = new Map<string, vscode.TextEditorDecorationType>();
+
+function wsRoot(): vscode.Uri | undefined {
+  return vscode.workspace.workspaceFolders?.[0]?.uri;
+}
+
+function jamUri(...parts: string[]): vscode.Uri | undefined {
+  const root = wsRoot();
+  return root ? vscode.Uri.joinPath(root, '.jam', ...parts) : undefined;
+}
+
+async function readText(uri: vscode.Uri): Promise<string | null> {
+  try {
+    const bytes = await vscode.workspace.fs.readFile(uri);
+    return Buffer.from(bytes).toString('utf8');
+  } catch {
+    return null;
+  }
+}
+
+async function persist(): Promise<void> {
+  const jsonUri = jamUri('pins.json');
+  const sheetUri = jamUri('session.md');
+  if (!jsonUri || !sheetUri) return;
+  await vscode.workspace.fs.writeFile(
+    jsonUri,
+    Buffer.from(toPinsJson(session), 'utf8'),
+  );
+  await vscode.workspace.fs.writeFile(
+    sheetUri,
+    Buffer.from(toSheet(session, session.pins), 'utf8'),
+  );
+}
+
+async function restore(): Promise<void> {
+  const jsonUri = jamUri('pins.json');
+  if (jsonUri) {
+    const text = await readText(jsonUri);
+    if (text) {
+      const doc = parsePinsJson(text);
+      if (doc.pins.length > 0 || doc.labels.length > 0) {
+        session = sessionFromDocument(doc);
+        return;
+      }
+    }
+  }
+  // Legacy 0.1 state file.
+  const stateUri = jamUri('session.json');
+  if (!stateUri) return;
+  const text = await readText(stateUri);
+  if (!text) return;
+  try {
+    const state = JSON.parse(text) as StoredState;
+    if (state.session && Array.isArray(state.session.pins)) {
+      session = { ...state.session, round: typeof state.session.round === 'number' ? state.session.round : 1 };
+      for (const pin of session.pins) {
+        if (typeof pin.round !== 'number') pin.round = 1;
+        if (typeof pin.seen !== 'boolean') pin.seen = pin.source !== 'ai';
+      }
+      pruneLabels(session);
+    }
+  } catch {
+    // Corrupt state file: start fresh rather than failing activation.
+  }
+}
+
+/** Fill a parsed pin's anchor from the actual file, and relocate it. */
+async function hydratePin(pin: Pin): Promise<void> {
+  const root = wsRoot();
+  if (!root) return;
+  const uri = vscode.Uri.joinPath(root, ...pin.file.split('/'));
+  const text = await readText(uri);
+  if (text === null) {
+    pin.status = 'lost';
+    return;
+  }
+  const lines = text.split('\n');
+  const start = Math.max(1, Math.min(pin.startLine, lines.length));
+  const end = Math.max(start, Math.min(pin.endLine, lines.length));
+  pin.startLine = start;
+  pin.endLine = end;
+  pin.anchor = {
+    text: lines.slice(start - 1, end).join('\n'),
+    before: start > 1 ? lines[start - 2] : '',
+    after: end < lines.length ? lines[end] : '',
+  };
+}
+
+/** Re-run anchor relocation for every open pin in the given document. */
+async function relocateDocument(doc: vscode.TextDocument): Promise<void> {
+  const root = wsRoot();
+  if (!root) return;
+  const rel = vscode.workspace.asRelativePath(doc.uri, false);
+  let changed = false;
+  for (const pin of session.pins) {
+    if (pin.file !== rel || pin.status === 'resolved') continue;
+    if (!pin.anchor.text) continue;
+    const found = relocate(pin, doc.getText());
+    if (found) {
+      if (found.startLine !== pin.startLine || found.endLine !== pin.endLine) {
+        pin.startLine = found.startLine;
+        pin.endLine = found.endLine;
+        changed = true;
+      }
+      if (pin.status === 'lost') {
+        pin.status = 'open';
+        changed = true;
+      }
+    } else if (pin.status !== 'lost') {
+      pin.status = 'lost';
+      changed = true;
+    }
+  }
+  if (changed) {
+    await persist();
+    tree.refresh();
+  }
+  refreshDecorations();
+}
+
+function gutterIcon(label: string, color: string): vscode.Uri {
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">` +
+    `<rect x="1" y="1" width="14" height="14" rx="3" fill="${color}"/>` +
+    `<text x="8" y="12" font-size="10" font-family="sans-serif" ` +
+    `fill="#ffffff" text-anchor="middle">${label}</text></svg>`;
+  return vscode.Uri.parse(
+    `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`,
+  );
+}
+
+function labelColor(label: string): string {
+  const idx =
+    session.labels.findIndex((l) => l.id === label) % LABEL_COLORS.length;
+  return LABEL_COLORS[Math.max(0, idx)];
+}
+
+function decorationFor(label: string): vscode.TextEditorDecorationType {
+  let dt = decorationTypes.get(label);
+  if (!dt) {
+    const color = labelColor(label);
+    dt = vscode.window.createTextEditorDecorationType({
+      backgroundColor: new vscode.ThemeColor('editor.wordHighlightBackground'),
+      borderColor: color,
+      borderStyle: 'solid',
+      borderWidth: '0 0 0 2px',
+      gutterIconPath: gutterIcon(label, color),
+      gutterIconSize: 'contain',
+      overviewRulerColor: color,
+      overviewRulerLane: vscode.OverviewRulerLane.Right,
+    });
+    decorationTypes.set(label, dt);
+  }
+  return dt;
+}
+
+function refreshDecorations(): void {
+  for (const editor of vscode.window.visibleTextEditors) {
+    const rel = vscode.workspace.asRelativePath(editor.document.uri, false);
+    const byLabel = new Map<string, vscode.DecorationOptions[]>();
+    for (const pin of session.pins) {
+      if (pin.file !== rel || pin.status !== 'open') continue;
+      const range = new vscode.Range(
+        pin.startLine - 1,
+        0,
+        pin.endLine - 1,
+        editor.document.lineAt(
+          Math.min(pin.endLine - 1, editor.document.lineCount - 1),
+        ).text.length,
+      );
+      const opt: vscode.DecorationOptions = {
+        range,
+        hoverMessage: new vscode.MarkdownString(
+          `**${pin.id}** · ${pin.source === 'ai' ? 'AI' : 'You'} · round ${pin.round}` +
+            (pin.note ? `
+
+${escapeMarkdown(pin.note)}` : ''),
+        ),
+      };
+      const list = byLabel.get(pin.label) ?? [];
+      list.push(opt);
+      byLabel.set(pin.label, list);
+    }
+    // Cover every decoration type ever created, not just the current
+    // labels: a pruned label (or a cleared session) otherwise never gets
+    // setDecorations(..., []) and its badges stay on screen until the
+    // editor is recreated (e.g. by switching tabs).
+    const knownLabels = new Set<string>([
+      ...session.labels.map((l) => l.id),
+      ...decorationTypes.keys(),
+    ]);
+    for (const labelId of knownLabels) {
+      const type = decorationTypes.get(labelId) ?? decorationFor(labelId);
+      editor.setDecorations(type, byLabel.get(labelId) ?? []);
+    }
+    // End-of-line chips: every label pinned on a line, as text. Unlike
+    // gutter icons (one per line), these stack, so an AI pin on a line
+    // that already carries a user pin stays visible.
+    if (eolDecorationType) {
+      const byLine = new Map<number, Pin[]>();
+      for (const pin of session.pins) {
+        if (pin.file !== rel || pin.status !== 'open') continue;
+        const list = byLine.get(pin.startLine) ?? [];
+        list.push(pin);
+        byLine.set(pin.startLine, list);
+      }
+      const chips: vscode.DecorationOptions[] = [];
+      for (const [line, pinsOnLine] of byLine) {
+        const lineIdx = Math.min(line - 1, editor.document.lineCount - 1);
+        const end = editor.document.lineAt(lineIdx).range.end;
+        const labels = [...new Set(pinsOnLine.map((p) => p.label))];
+        const freshest = pinsOnLine[pinsOnLine.length - 1];
+        const hasUnseen = pinsOnLine.some((p) => !p.seen);
+        chips.push({
+          range: new vscode.Range(end, end),
+          renderOptions: {
+            after: {
+              contentText:
+                '  ' +
+                labels.map((l) => `[${l}]`).join(' ') +
+                (hasUnseen ? ' ●' : ''),
+              color: labelColor(freshest.label),
+              fontStyle: 'italic',
+            },
+          },
+        });
+      }
+      editor.setDecorations(eolDecorationType, chips);
+    }
+  }
+}
+
+function unseenAiPins(): Pin[] {
+  return session.pins.filter(
+    (p) => p.source === 'ai' && !p.seen && p.status === 'open',
+  );
+}
+
+function updateBadge(): void {
+  if (!treeView) return;
+  const n = unseenAiPins().length;
+  treeView.badge =
+    n > 0 ? { value: n, tooltip: t('badge.unseen', n) } : undefined;
+}
+
+async function notifyAiPins(added: number): Promise<void> {
+  if (added <= 0) return;
+  const choice = await vscode.window.showInformationMessage(
+    t('notify.aiArrived', added),
+    t('notify.viewPin'),
+  );
+  if (choice === t('notify.viewPin')) {
+    const first = unseenAiPins()[0];
+    if (first) {
+      await vscode.commands.executeCommand('whatabout.revealPin', first.id);
+    }
+  }
+}
+
+type TreeNode =
+  | { kind: 'label'; label: string }
+  | { kind: 'pin'; pin: Pin }
+  | { kind: 'unread'; line: string };
+
+class PinTreeProvider implements vscode.TreeDataProvider<TreeNode> {
+  private emitter = new vscode.EventEmitter<void>();
+  readonly onDidChangeTreeData = this.emitter.event;
+
+  refresh(): void {
+    this.emitter.fire();
+  }
+
+  getTreeItem(node: TreeNode): vscode.TreeItem {
+    if (node.kind === 'label') {
+      const label = session.labels.find((l) => l.id === node.label);
+      const count = session.pins.filter((p) => p.label === node.label).length;
+      const item = new vscode.TreeItem(
+        `${node.label}${label?.name ? `: ${label.name}` : ''} (${count})`,
+        vscode.TreeItemCollapsibleState.Expanded,
+      );
+      item.contextValue = 'label';
+      return item;
+    }
+    if (node.kind === 'unread') {
+      const item = new vscode.TreeItem(
+        t('tree.unreadPin', node.line.trim()),
+        vscode.TreeItemCollapsibleState.None,
+      );
+      item.contextValue = 'unread';
+      return item;
+    }
+    const pin = node.pin;
+    const item = new vscode.TreeItem(
+      `${pin.id} ${pin.file}:${pin.startLine}` +
+        (pin.status === 'lost' ? t('tree.lost') : '') +
+        (pin.status === 'resolved' ? t('tree.resolved') : ''),
+      vscode.TreeItemCollapsibleState.None,
+    );
+    item.description =
+      `${pin.source === 'ai' ? 'AI · ' : ''}R${pin.round}` +
+      (pin.note ? ` · ${pin.note}` : '');
+    item.contextValue = 'pin';
+    item.command = {
+      command: 'whatabout.revealPin',
+      title: 'Reveal Pin',
+      arguments: [pin.id],
+    };
+    return item;
+  }
+
+  getChildren(node?: TreeNode): TreeNode[] {
+    if (!node) {
+      const out: TreeNode[] = session.labels
+        .filter((l) => session.pins.some((p) => p.label === l.id))
+        .map((l) => ({ kind: 'label', label: l.id }));
+      for (const line of unreadLines) out.push({ kind: 'unread', line });
+      return out;
+    }
+    if (node.kind === 'label') {
+      return session.pins
+        .filter((p) => p.label === node.label)
+        .map((pin) => ({ kind: 'pin', pin }));
+    }
+    return [];
+  }
+}
+
+async function mergeParsedSheet(text: string): Promise<number> {
+  const { session: parsed, unread } = parseSheet(text, 'ai');
+  unreadLines = unread;
+  for (const label of parsed.labels) ensureLabel(session, label.id, label.name);
+  for (const pin of parsed.pins) await hydratePin(pin);
+  const added = mergeAiPins(session, parsed.pins);
+  pruneLabels(session);
+  await persist();
+  tree.refresh();
+  updateBadge();
+  refreshDecorations();
+  return added;
+}
+
+async function mergeReturnJson(text: string): Promise<number> {
+  const doc = parsePinsJson(text);
+  unreadLines = doc.unread;
+  for (const label of doc.labels) ensureLabel(session, label.id, label.name);
+  for (const pin of doc.pins) {
+    if (!pin.anchor.text) await hydratePin(pin);
+  }
+  const added = mergeAiPins(session, doc.pins);
+  pruneLabels(session);
+  await persist();
+  tree.refresh();
+  updateBadge();
+  refreshDecorations();
+  return added;
+}
+
+function tombstone(ids: string[]): void {
+  for (const id of ids) {
+    if (!session.deletedIds.includes(id)) session.deletedIds.push(id);
+  }
+}
+
+/** Delete any return files currently on disk (best effort). Called when
+ * the user deletes pins or ends the session, so a stale return file does
+ * not survive to the next start. */
+async function consumeReturnFiles(): Promise<void> {
+  for (const name of ['return.json', 'return.md']) {
+    const uri = jamUri(name);
+    if (!uri) continue;
+    try {
+      await vscode.workspace.fs.delete(uri, {
+        recursive: false,
+        useTrash: false,
+      });
+    } catch {
+      // Absent or locked; tombstones and the stale check still protect.
+    }
+  }
+}
+
+/** Escape a pin note for a Markdown hover: notes can be AI-written, and
+ * raw markdown would let one embed remote images (a tracking fetch on
+ * hover) or misleading links. */
+function escapeMarkdown(text: string): string {
+  return text.replace(/([\\`*_[\]()#<>!|])/g, '\\$1');
+}
+
+async function watchReturnFile(
+  context: vscode.ExtensionContext,
+): Promise<void> {
+  const root = wsRoot();
+  if (!root) return;
+  // Return files are consumed: after merging, the file is deleted.
+  // Leaving it in place resurrects pins — merging dedupes by id, so a
+  // pin the user deleted (its id gone from pins.json) would be imported
+  // again on the next start as if it were new.
+  const consume = async (uri: vscode.Uri): Promise<void> => {
+    try {
+      await vscode.workspace.fs.delete(uri, {
+        recursive: false,
+        useTrash: false,
+      });
+    } catch {
+      // Already gone or locked; the next merge dedupes by id anyway.
+    }
+  };
+
+  const pattern = new vscode.RelativePattern(root, '.jam/return.md');
+  const watcher = vscode.workspace.createFileSystemWatcher(pattern);
+  const handle = async (uri: vscode.Uri, silent = false): Promise<void> => {
+    const text = await readText(uri);
+    if (!text || !text.trim()) return;
+    const added = await mergeParsedSheet(text);
+    await consume(uri);
+    if (!silent) await notifyAiPins(added);
+  };
+  watcher.onDidCreate((uri) => void handle(uri));
+  watcher.onDidChange((uri) => void handle(uri));
+  context.subscriptions.push(watcher);
+
+  const jsonPattern = new vscode.RelativePattern(root, '.jam/return.json');
+  const jsonWatcher = vscode.workspace.createFileSystemWatcher(jsonPattern);
+  const handleJson = async (
+    uri: vscode.Uri,
+    silent = false,
+  ): Promise<void> => {
+    const text = await readText(uri);
+    if (!text || !text.trim()) return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return; // Not (yet) valid JSON; leave the file alone.
+    }
+    if (!parsed || typeof parsed !== 'object') return;
+    const added = await mergeReturnJson(text);
+    await consume(uri);
+    if (!silent) await notifyAiPins(added);
+  };
+  jsonWatcher.onDidCreate((uri) => void handleJson(uri));
+  jsonWatcher.onDidChange((uri) => void handleJson(uri));
+  context.subscriptions.push(jsonWatcher);
+
+  // Initial scan: a return file written while the editor was closed (or
+  // just before the watchers were ready) must not be missed. But a return
+  // file OLDER than the last saved pins.json has already been incorporated
+  // — whatever it still lists that the session lacks was deleted on
+  // purpose. Consume such stale files without merging.
+  let pinsMtime = 0;
+  const pinsUri = jamUri('pins.json');
+  if (pinsUri) {
+    try {
+      pinsMtime = (await vscode.workspace.fs.stat(pinsUri)).mtime;
+    } catch {
+      pinsMtime = 0;
+    }
+  }
+  const isStale = async (uri: vscode.Uri): Promise<boolean> => {
+    if (pinsMtime <= 0) return false;
+    try {
+      // A 2-second margin: a return file written at nearly the same time
+      // as the last save (coarse filesystem timestamps, an AI answering
+      // just before the editor closed) counts as fresh, not stale.
+      return (await vscode.workspace.fs.stat(uri)).mtime + 2000 < pinsMtime;
+    } catch {
+      return false;
+    }
+  };
+  const existingJson = jamUri('return.json');
+  if (existingJson) {
+    if (await isStale(existingJson)) await consume(existingJson);
+    else await handleJson(existingJson, true);
+  }
+  const existingMd = jamUri('return.md');
+  if (existingMd) {
+    if (await isStale(existingMd)) await consume(existingMd);
+    else await handle(existingMd, true);
+  }
+}
+
+async function maybeUpdateSkills(
+  context: vscode.ExtensionContext,
+): Promise<void> {
+  const root = wsRoot();
+  if (!root) return;
+  const version = String(context.extension.packageJSON.version);
+  const state = await checkSkills(root, version);
+  if (state.kind === 'updateAvailable' && !state.modified) {
+    await deploySkills(root, context.extensionUri, version);
+    void vscode.window.showInformationMessage(
+      t('skills.updatedTo', version),
+    );
+  } else if (state.kind === 'updateAvailable' && state.modified) {
+    const choice = await vscode.window.showWarningMessage(
+      t('skills.modifiedWarn'),
+      t('common.overwrite'),
+      t('common.skip'),
+    );
+    if (choice === t('common.overwrite')) {
+      await deploySkills(root, context.extensionUri, version);
+    }
+  }
+}
+
+export async function activate(
+  context: vscode.ExtensionContext,
+): Promise<void> {
+  output = vscode.window.createOutputChannel('WhatAbout');
+  tree = new PinTreeProvider();
+  treeView = vscode.window.createTreeView('whatabout.pins', {
+    treeDataProvider: tree,
+  });
+  context.subscriptions.push(treeView);
+  eolDecorationType = vscode.window.createTextEditorDecorationType({});
+  context.subscriptions.push(eolDecorationType);
+  composer = new ComposerProvider({ onAdd: addPinFromComposer });
+  context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider('whatabout.composer', composer),
+  );
+  context.subscriptions.push(
+    vscode.window.onDidChangeActiveTextEditor((e) => updateSnapshot(e)),
+    vscode.window.onDidChangeTextEditorSelection((e) =>
+      updateSnapshot(e.textEditor),
+    ),
+  );
+  await restore();
+  composer.setLabels(session.labels);
+  updateSnapshot(vscode.window.activeTextEditor);
+  tree.refresh();
+  updateBadge();
+
+  const reg = (id: string, fn: (...args: never[]) => unknown): void => {
+    context.subscriptions.push(vscode.commands.registerCommand(id, fn));
+  };
+
+  reg('whatabout.refresh', () => {
+    tree.refresh();
+    refreshDecorations();
+  });
+
+  reg('whatabout.newLabel', async () => {
+    updateSnapshot(vscode.window.activeTextEditor);
+    composer.setPreset('new');
+    await vscode.commands.executeCommand('whatabout.composer.focus');
+  });
+
+  reg('whatabout.addPin', async () => {
+    updateSnapshot(vscode.window.activeTextEditor);
+    const last = session.labels[session.labels.length - 1];
+    composer.setPreset('existing', last?.id);
+    await vscode.commands.executeCommand('whatabout.composer.focus');
+  });
+
+  reg('whatabout.revealPin', async (id: string) => {
+    const pin = session.pins.find((p) => p.id === id);
+    const root = wsRoot();
+    if (!pin || !root) return;
+    if (!pin.seen) {
+      pin.seen = true;
+      await persist();
+      tree.refresh();
+      updateBadge();
+      refreshDecorations();
+    }
+    const uri = vscode.Uri.joinPath(root, ...pin.file.split('/'));
+    const doc = await vscode.workspace.openTextDocument(uri);
+    const editor = await vscode.window.showTextDocument(doc);
+    const line = Math.min(pin.startLine - 1, doc.lineCount - 1);
+    const range = new vscode.Range(line, 0, line, 0);
+    editor.selection = new vscode.Selection(range.start, range.end);
+    editor.revealRange(range, vscode.TextEditorRevealType.InCenter);
+  });
+
+  reg('whatabout.deletePin', async (node?: TreeNode) => {
+    if (!node || node.kind !== 'pin') return;
+    tombstone([node.pin.id]);
+    session.pins = session.pins.filter((p) => p.id !== node.pin.id);
+    pruneLabels(session);
+    await persist();
+    await consumeReturnFiles();
+    tree.refresh();
+    updateBadge();
+    refreshDecorations();
+    composer?.setLabels(session.labels);
+  });
+
+  reg('whatabout.deleteLabel', async (node?: TreeNode) => {
+    if (!node || node.kind !== 'label') return;
+    const label = session.labels.find((l) => l.id === node.label);
+    const count = session.pins.filter((p) => p.label === node.label).length;
+    if (count > 0) {
+      const choice = await vscode.window.showWarningMessage(
+        t(
+          'label.deleteConfirm',
+          `${node.label}${label?.name ? `: ${label.name}` : ''}`,
+          count,
+        ),
+        { modal: true },
+        t('common.delete'),
+      );
+      if (choice !== t('common.delete')) return;
+    }
+    tombstone(
+      session.pins.filter((p) => p.label === node.label).map((p) => p.id),
+    );
+    session.pins = session.pins.filter((p) => p.label !== node.label);
+    session.labels = session.labels.filter((l) => l.id !== node.label);
+    pruneLabels(session);
+    await persist();
+    await consumeReturnFiles();
+    tree.refresh();
+    updateBadge();
+    refreshDecorations();
+    composer?.setLabels(session.labels);
+  });
+
+  reg('whatabout.resolvePin', async (node?: TreeNode) => {
+    if (!node || node.kind !== 'pin') return;
+    node.pin.status = 'resolved';
+    await persist();
+    tree.refresh();
+    updateBadge();
+    refreshDecorations();
+  });
+
+  reg('whatabout.copySheet', async () => {
+    await vscode.env.clipboard.writeText(toSheet(session, session.pins));
+    void vscode.window.showInformationMessage(
+      t('sheet.copied'),
+    );
+  });
+
+  reg('whatabout.importSheet', async () => {
+    const text = await vscode.env.clipboard.readText();
+    if (!text.trim()) return;
+    const added = await mergeParsedSheet(text);
+    void vscode.window.showInformationMessage(
+      t('sheet.imported', added) +
+        (unreadLines.length > 0
+          ? t('sheet.importedUnread', unreadLines.length)
+          : ''),
+    );
+  });
+
+  reg('whatabout.clearSession', async () => {
+    const choice = await vscode.window.showWarningMessage(
+      t('session.endConfirm'),
+      t('session.end'),
+      t('common.cancel'),
+    );
+    if (choice !== t('session.end')) return;
+    const deleted = session.deletedIds.concat(session.pins.map((p) => p.id));
+    session = emptySession(session.title);
+    session.deletedIds = [...new Set(deleted)];
+    unreadLines = [];
+    await persist();
+    await consumeReturnFiles();
+    tree.refresh();
+    updateBadge();
+    refreshDecorations();
+  });
+
+  const doDeploy = async (message: string): Promise<void> => {
+    const root = wsRoot();
+    if (!root) return;
+    const version = String(context.extension.packageJSON.version);
+    await deploySkills(root, context.extensionUri, version);
+    void vscode.window.showInformationMessage(message);
+  };
+
+  reg('whatabout.installSkills', async () => {
+    await doDeploy(t('skills.deployed'));
+  });
+
+  reg('whatabout.updateSkills', async () => {
+    const choice = await vscode.window.showWarningMessage(
+      t('skills.overwriteConfirm'),
+      t('common.overwrite'),
+      t('common.cancel'),
+    );
+    if (choice !== t('common.overwrite')) return;
+    await doDeploy(t('skills.updatedLatest'));
+  });
+
+  context.subscriptions.push(
+    vscode.window.onDidChangeActiveTextEditor(() => refreshDecorations()),
+    vscode.workspace.onDidChangeTextDocument((e) => {
+      void relocateDocument(e.document);
+    }),
+    vscode.workspace.onDidOpenTextDocument((doc) => {
+      void relocateDocument(doc);
+    }),
+  );
+
+  await watchReturnFile(context);
+  await maybeUpdateSkills(context);
+  refreshDecorations();
+}
+
+export function deactivate(): void {
+  for (const dt of decorationTypes.values()) dt.dispose();
+  decorationTypes.clear();
+}

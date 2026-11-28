@@ -1,0 +1,16 @@
+{
+  "view.pins": "WhatAbout: Pins",
+  "view.composer": "WhatAbout: Pin Composer",
+  "cmd.addPin": "現在のラベルにピンを追加",
+  "cmd.newLabel": "新しいラベルを開始",
+  "cmd.copySheet": "Jam シートをコピー",
+  "cmd.importSheet": "クリップボードから Jam シートを取り込む",
+  "cmd.resolvePin": "ピンを解決済みにする",
+  "cmd.deletePin": "ピンを削除",
+  "cmd.deleteLabel": "ラベルを削除（ピンも一緒に）",
+  "cmd.clearSession": "セッションを終了（すべてのピンを破棄）",
+  "cmd.installSkills": "同梱 Skills をワークスペースに展開",
+  "cmd.refresh": "更新",
+  "cmd.updateSkills": "同梱 Skills を最新版に更新",
+  "cmd.revealPin": "ピンを表示"
+}

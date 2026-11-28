@@ -1,0 +1,195 @@
+{
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "category": "WhatAbout",
+        "command": "whatabout.addPin",
+        "title": "%cmd.addPin%"
+      },
+      {
+        "category": "WhatAbout",
+        "command": "whatabout.newLabel",
+        "title": "%cmd.newLabel%"
+      },
+      {
+        "category": "WhatAbout",
+        "command": "whatabout.copySheet",
+        "title": "%cmd.copySheet%",
+        "icon": "$(copy)"
+      },
+      {
+        "category": "WhatAbout",
+        "command": "whatabout.importSheet",
+        "title": "%cmd.importSheet%"
+      },
+      {
+        "category": "WhatAbout",
+        "command": "whatabout.resolvePin",
+        "title": "%cmd.resolvePin%",
+        "icon": "$(check)"
+      },
+      {
+        "category": "WhatAbout",
+        "command": "whatabout.clearSession",
+        "title": "%cmd.clearSession%"
+      },
+      {
+        "category": "WhatAbout",
+        "command": "whatabout.installSkills",
+        "title": "%cmd.installSkills%"
+      },
+      {
+        "category": "WhatAbout",
+        "command": "whatabout.refresh",
+        "icon": "$(refresh)",
+        "title": "%cmd.refresh%"
+      },
+      {
+        "command": "whatabout.updateSkills",
+        "title": "%cmd.updateSkills%",
+        "category": "WhatAbout",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "whatabout.deletePin",
+        "title": "%cmd.deletePin%",
+        "category": "WhatAbout",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "whatabout.deleteLabel",
+        "title": "%cmd.deleteLabel%",
+        "category": "WhatAbout",
+        "icon": "$(trash)"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "whatabout.addPin",
+          "group": "whatabout@1",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "whatabout.newLabel",
+          "group": "whatabout@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "whatabout.resolvePin",
+          "group": "inline",
+          "when": "view == whatabout.pins && viewItem == pin"
+        },
+        {
+          "command": "whatabout.deletePin",
+          "when": "view == whatabout.pins && viewItem == pin",
+          "group": "inline"
+        },
+        {
+          "command": "whatabout.deletePin",
+          "when": "view == whatabout.pins && viewItem == pin",
+          "group": "1_actions"
+        },
+        {
+          "command": "whatabout.resolvePin",
+          "when": "view == whatabout.pins && viewItem == pin",
+          "group": "1_actions"
+        },
+        {
+          "command": "whatabout.deleteLabel",
+          "when": "view == whatabout.pins && viewItem == label",
+          "group": "inline"
+        },
+        {
+          "command": "whatabout.deleteLabel",
+          "when": "view == whatabout.pins && viewItem == label",
+          "group": "1_actions"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "whatabout.copySheet",
+          "group": "navigation@2",
+          "when": "view == whatabout.pins"
+        },
+        {
+          "command": "whatabout.refresh",
+          "group": "navigation@3",
+          "when": "view == whatabout.pins"
+        },
+        {
+          "command": "whatabout.updateSkills",
+          "group": "navigation@4",
+          "when": "view == whatabout.pins"
+        }
+      ]
+    },
+    "views": {
+      "explorer": [
+        {
+          "id": "whatabout.pins",
+          "name": "%view.pins%"
+        },
+        {
+          "id": "whatabout.composer",
+          "name": "%view.composer%",
+          "type": "webview"
+        }
+      ]
+    }
+  },
+  "description": "Point at code locations with labelled pins and jam with your AI agent — pins are expanded into context by bundled Skills, and the AI's locations come back as pins.",
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.90.0",
+    "esbuild": "^0.28.0",
+    "typescript": "^5.3.0"
+  },
+  "displayName": "WhatAbout-Jam",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "license": "MIT",
+  "main": "./dist/extension.js",
+  "name": "whatabout-jam",
+  "publisher": "masanori-satake",
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "build:test": "node esbuild.mjs --test",
+    "package": "npm run build && npx @vscode/vsce package --no-dependencies",
+    "test": "npm run build:test && node --test dist-test/*.test.js",
+    "typecheck": "tsc --noEmit",
+    "watch": "node esbuild.mjs --watch"
+  },
+  "version": "1.0.0",
+  "icon": "icon.png",
+  "keywords": [
+    "ai",
+    "copilot",
+    "agent skills",
+    "pins",
+    "context",
+    "code review",
+    "pointing"
+  ],
+  "galleryBanner": {
+    "color": "#1f2430",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/masanori-satake/WhatAbout-Jam"
+  },
+  "homepage": "https://github.com/masanori-satake/WhatAbout-Jam#readme",
+  "bugs": {
+    "url": "https://github.com/masanori-satake/WhatAbout-Jam/issues"
+  }
+}

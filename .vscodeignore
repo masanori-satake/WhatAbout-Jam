@@ -1,0 +1,12 @@
+.vscode/**
+src/**
+test/**
+dist-test/**
+**/*.ts
+**/*.map
+esbuild.mjs
+tsconfig.json
+.gitignore
+smoke-*.png
+images/**
+*.vsix

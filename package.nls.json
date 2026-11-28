@@ -1,0 +1,16 @@
+{
+  "view.pins": "WhatAbout: Pins",
+  "view.composer": "WhatAbout: Pin Composer",
+  "cmd.addPin": "Add Pin to Current Label",
+  "cmd.newLabel": "Start New Label",
+  "cmd.copySheet": "Copy Jam Sheet",
+  "cmd.importSheet": "Import Jam Sheet from Clipboard",
+  "cmd.resolvePin": "Resolve Pin",
+  "cmd.deletePin": "Delete Pin",
+  "cmd.deleteLabel": "Delete Label (and Its Pins)",
+  "cmd.clearSession": "End Session (Discard All Pins)",
+  "cmd.installSkills": "Install Bundled Skills into Workspace",
+  "cmd.refresh": "Refresh",
+  "cmd.updateSkills": "Update Bundled Skills to Latest",
+  "cmd.revealPin": "Reveal Pin"
+}

@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { test } from 'node:test';
+
+const SCRIPT = path.join(
+  process.cwd(),
+  'skills',
+  'whatabout-return',
+  'write-pins.mjs',
+);
+
+function fixture(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wab-script-'));
+  fs.mkdirSync(path.join(dir, '.jam'), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'a.ts'),
+    ['one', 'two', 'three', 'four', 'five'].join('\n'),
+  );
+  const pins = {
+    title: 't',
+    round: 1,
+    labels: [
+      { id: 'A', name: '別の話題' },
+      { id: 'B', name: 'もう一つの話題' },
+      { id: 'C', name: 'CI の記述' },
+    ],
+    pins: [
+      {
+        id: 'C1',
+        label: 'C',
+        file: 'a.ts',
+        startLine: 2,
+        endLine: 2,
+        note: 'user pin',
+        status: 'open',
+        source: 'user',
+        round: 1,
+        anchor: { text: 'two', before: 'one', after: 'three' },
+      },
+    ],
+  };
+  fs.writeFileSync(
+    path.join(dir, '.jam', 'pins.json'),
+    JSON.stringify(pins, null, 2),
+  );
+  return dir;
+}
+
+test('script remaps AI pins away from a user-owned label', () => {
+  const dir = fixture();
+  const entries = [
+    { label: 'C', file: 'a.ts', startLine: 4, note: 'AI finding 1' },
+    { label: 'C', file: 'a.ts', startLine: 5, note: 'AI finding 2' },
+    { label: 'C', file: 'a.ts', startLine: 99, note: 'out of range' },
+  ];
+  fs.writeFileSync(
+    path.join(dir, 'entries.json'),
+    JSON.stringify(entries, null, 2),
+  );
+  const out = execFileSync('node', [SCRIPT, 'entries.json'], {
+    cwd: dir,
+    encoding: 'utf8',
+  });
+  const summary = JSON.parse(out) as {
+    written: number;
+    errors: string[];
+    remapped: { from: string; to: string }[];
+  };
+  assert.equal(summary.written, 2);
+  assert.equal(summary.errors.length, 1);
+  assert.deepEqual(summary.remapped, [{ from: 'C', to: 'D' }]);
+
+  const doc = JSON.parse(
+    fs.readFileSync(path.join(dir, '.jam', 'return.json'), 'utf8'),
+  ) as {
+    labels: { id: string; name: string }[];
+    pins: { id: string; label: string; source: string; anchor: { text: string } }[];
+  };
+  assert.equal(doc.pins.length, 2);
+  assert.ok(doc.pins.every((p) => p.label === 'D'));
+  assert.ok(doc.pins.every((p) => p.source === 'ai'));
+  assert.equal(doc.pins[0].anchor.text, 'four');
+  const d = doc.labels.find((l) => l.id === 'D');
+  assert.ok(d && d.name.startsWith('Re: C'));
+});
+
+test('script allows reusing an AI-owned label', () => {
+  const dir = fixture();
+  const first = [{ file: 'a.ts', startLine: 1, note: 'first batch' }];
+  fs.writeFileSync(path.join(dir, 'e1.json'), JSON.stringify(first));
+  execFileSync('node', [SCRIPT, 'e1.json'], { cwd: dir, encoding: 'utf8' });
+  const doc1 = JSON.parse(
+    fs.readFileSync(path.join(dir, '.jam', 'return.json'), 'utf8'),
+  ) as { pins: { label: string }[] };
+  const aiLabel = doc1.pins[0].label;
+  const second = [
+    { label: aiLabel, file: 'a.ts', startLine: 3, note: 'follow-up' },
+  ];
+  fs.writeFileSync(path.join(dir, 'e2.json'), JSON.stringify(second));
+  const out = execFileSync('node', [SCRIPT, 'e2.json'], {
+    cwd: dir,
+    encoding: 'utf8',
+  });
+  const summary = JSON.parse(out) as { remapped: unknown[] };
+  assert.equal(summary.remapped.length, 0);
+});
+
+test('script rejects entries that escape the workspace', () => {
+  const dir = fixture();
+  const entries = [
+    { label: 'A', file: '../outside.txt', startLine: 1, note: 'escape' },
+    { label: 'A', file: '/etc/passwd', startLine: 1, note: 'absolute' },
+  ];
+  fs.writeFileSync(
+    path.join(dir, 'entries.json'),
+    JSON.stringify(entries, null, 2),
+  );
+  const out = execFileSync('node', [SCRIPT, 'entries.json'], {
+    cwd: dir,
+    encoding: 'utf8',
+  });
+  const summary = JSON.parse(out) as { written: number; errors: string[] };
+  assert.equal(summary.written, 0);
+  assert.equal(summary.errors.length, 2);
+});
