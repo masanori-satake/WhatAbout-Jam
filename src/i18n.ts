@@ -50,8 +50,36 @@ const STRINGS = {
     'WhatAbout: The deployed Skills have been edited. Overwrite them with the latest bundled version?',
   ],
   'skills.deployed': [
-    'WhatAbout: Skills を .agents/skills に展開しました',
-    'WhatAbout: Skills deployed to .agents/skills',
+    'WhatAbout: Skills を個人領域（~/.agents/skills と ~/.kiro/skills）に展開しました',
+    'WhatAbout: Skills deployed to your personal folders (~/.agents/skills and ~/.kiro/skills)',
+  ],
+  'skills.migrated': [
+    'WhatAbout: 同梱 Skills を個人領域に移しました（全ワークスペースで使えます）',
+    'WhatAbout: Bundled Skills moved to your personal folders (available in every workspace)',
+  ],
+  'skills.legacyKept': [
+    'WhatAbout: このワークスペースの .agents/skills に編集済みの旧 Skills が残っています。個人領域の Skills と重複するので、不要なら削除してください',
+    'WhatAbout: Edited legacy Skills remain in this workspace\u2019s .agents/skills and may shadow the personal ones \u2014 delete them if you no longer need them',
+  ],
+  'skills.removeConfirm': [
+    '個人領域の同梱 Skills（~/.agents/skills と ~/.kiro/skills の whatabout-send / whatabout-return）を削除しますか？',
+    'Remove the bundled Skills (whatabout-send / whatabout-return) from your personal folders (~/.agents/skills and ~/.kiro/skills)?',
+  ],
+  'skills.removeModifiedWarn': [
+    '編集済みの Skills ファイルが {0} 件あります。それでも削除しますか？',
+    '{0} deployed Skill file(s) have been edited. Delete them anyway?',
+  ],
+  'skills.removeKept': [
+    'WhatAbout: 編集済みの {0} 件は残しました',
+    'WhatAbout: Kept {0} edited file(s)',
+  ],
+  'skills.removed': [
+    'WhatAbout: 同梱 Skills を個人領域から削除しました',
+    'WhatAbout: Bundled Skills removed from your personal folders',
+  ],
+  'skills.nothingToRemove': [
+    'WhatAbout: 削除できる同梱 Skills はありませんでした',
+    'WhatAbout: No bundled Skills to remove',
   ],
   'skills.overwriteConfirm': [
     'WhatAbout: 展開済みの Skills を同梱の最新版で上書きしますか？',

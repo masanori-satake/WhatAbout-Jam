@@ -9,7 +9,8 @@
   "cmd.deletePin": "ピンを削除",
   "cmd.deleteLabel": "ラベルを削除（ピンも一緒に）",
   "cmd.clearSession": "セッションを終了（すべてのピンを破棄）",
-  "cmd.installSkills": "同梱 Skills をワークスペースに展開",
+  "cmd.installSkills": "同梱 Skills を個人領域に展開",
+  "cmd.removeSkills": "同梱 Skills を個人領域から削除",
   "cmd.refresh": "更新",
   "cmd.updateSkills": "同梱 Skills を最新版に更新",
   "cmd.revealPin": "ピンを表示"

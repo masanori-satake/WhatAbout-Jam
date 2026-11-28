@@ -131,14 +131,18 @@ if (checkBump) {
   console.log('Checking if version bump is required...');
   try {
     const versionBaseRef = process.env.VERSION_BASE_REF;
-    if (/^0{40}$/.test(versionBaseRef || '')) {
-      throw new Error('VERSION_BASE_REF is an all-zero SHA; a valid comparison commit is required.');
+    const baseRefIsZero = /^0{40}$/.test(versionBaseRef || '');
+    if (baseRefIsZero) {
+      // Initial push: there is no comparison commit yet, so the bump
+      // check cannot run against it. Fall back to the branch refs; the
+      // version is new by definition and later pushes are checked in CI.
+      console.warn('Warning: VERSION_BASE_REF is an all-zero SHA (initial push); falling back to branch refs for the version bump check.');
     }
 
     let baseRef = null;
     let baseRefName = '';
 
-    const candidates = versionBaseRef
+    const candidates = versionBaseRef && !baseRefIsZero
       ? [versionBaseRef]
       : ['origin/main', 'main', 'origin/master', 'master'];
 
@@ -156,7 +160,10 @@ if (checkBump) {
     }
 
     if (!baseRef) {
-      errors.push('Could not determine base git ref (origin/main, main, etc.). Cannot verify whether a version bump is required.');
+      // Shallow or single-branch clones (e.g. pre-commit.ci) carry no
+      // base ref to compare against. Warn and skip: the authoritative
+      // bump check runs in GitHub Actions with VERSION_BASE_REF set.
+      console.warn('Warning: could not determine base git ref (origin/main, main, etc.); skipping the version bump check.');
     } else {
       let basePkgContent = null;
       try {

@@ -12,20 +12,22 @@ Do not hand-write the return JSON. Use the bundled script, which validates every
 1. Collect the locations your reply refers to. For each, note the file, the line range, and a short message saying **what the location means** (for example "redundant — safe to remove", "the sample to imitate", "needs your decision"). The note is how the user understands why you pointed there, so make it count.
 2. Write them to a temporary JSON file, e.g. `.jam/return-input.json`:
 
-```json
-[
-  { "label": "C", "name": "redundant code", "file": "src/a.ts", "startLine": 20, "endLine": 24, "note": "Duplicates the helper in B1 — safe to remove" },
-  { "file": "src/b.ts", "startLine": 8, "note": "Where the fix landed" }
-]
-```
+   ```json
+   [
+     { "label": "C", "name": "redundant code", "file": "src/a.ts", "startLine": 20, "endLine": 24, "note": "Duplicates the helper in B1 — safe to remove" },
+     { "file": "src/b.ts", "startLine": 8, "note": "Where the fix landed" }
+   ]
+   ```
 
    - **Label ownership**: a label belongs to whoever pinned under it first. Never reuse a label that holds the user's pins — your pins would pollute the user's grouping. For locations that answer or relate to a user label, take a **new** label and name it `Re: <label> — <topic>` (for example `Re: C — root check improvements`). You may reuse a label that holds only your own earlier pins. If you pass a user label anyway, the script remaps it to a fresh label and reports the remap.
    - Lines are 1-based and must be lines you actually verified in the file.
-3. Run the script from the workspace root:
+3. Run the script bundled with this skill — it sits next to this SKILL.md in the personal skill folder — from the workspace root (the script reads and writes `.jam/` relative to the current directory):
 
-```
-node .agents/skills/whatabout-return/write-pins.mjs .jam/return-input.json
-```
+   ```bash
+   node ~/.agents/skills/whatabout-return/write-pins.mjs .jam/return-input.json
+   ```
+
+   If you loaded this skill from `~/.kiro/skills` instead, use that path: `node ~/.kiro/skills/whatabout-return/write-pins.mjs .jam/return-input.json`.
 
    It prints `{ "written": n, "errors": [...] }`. If there are errors, fix those entries and run it again.
 4. In your reply text, briefly say that the locations are pinned.

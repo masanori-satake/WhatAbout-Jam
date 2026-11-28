@@ -1,30 +1,55 @@
 // Bundled Skills install / update. The Skills ship inside the extension and
-// are deployed into the workspace at .agents/skills/<name>/. A manifest at
-// .jam/skills-manifest.json records the deployed version and file hashes so
-// an extension update can refresh unmodified Skills automatically, and ask
-// before overwriting Skills the user edited.
+// are deployed into the user's personal skill folders:
+//   ~/.agents/skills/<name>/   (GitHub Copilot)
+//   ~/.kiro/skills/<name>/     (Kiro)
+// Personal deployment means the Skills work in every workspace and are
+// updated in exactly one place. A manifest in each skills root
+// (.whatabout-jam-manifest.json) records the deployed version and file
+// hashes so an extension update can refresh unmodified Skills
+// automatically, and ask before overwriting Skills the user edited.
+//
+// Up to 1.0.x the Skills were deployed into each workspace instead
+// (.agents/skills/ under the workspace root, manifest at
+// .jam/skills-manifest.json). An unmodified legacy workspace deployment is
+// removed once the personal deployment is in place, so a stale copy can
+// never shadow the personal one.
 
 import * as crypto from 'node:crypto';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 
 export const SKILL_NAMES = ['whatabout-send', 'whatabout-return'] as const;
 
 interface Manifest {
   version: string;
-  files: Record<string, string>; // workspace-relative path -> sha256
+  files: Record<string, string>; // skills-root-relative path -> sha256
 }
+
+const MANIFEST_NAME = '.whatabout-jam-manifest.json';
 
 function hash(text: string): string {
   return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
-function manifestUri(root: vscode.Uri): vscode.Uri {
-  return vscode.Uri.joinPath(root, '.jam', 'skills-manifest.json');
+/** The personal skill folders the supported agents read. */
+export function personalSkillsRoots(): vscode.Uri[] {
+  const home = os.homedir();
+  return [
+    vscode.Uri.file(path.join(home, '.agents', 'skills')),
+    vscode.Uri.file(path.join(home, '.kiro', 'skills')),
+  ];
 }
 
-async function readManifest(root: vscode.Uri): Promise<Manifest | null> {
+function manifestUri(skillsRoot: vscode.Uri): vscode.Uri {
+  return vscode.Uri.joinPath(skillsRoot, MANIFEST_NAME);
+}
+
+async function readManifest(
+  skillsRoot: vscode.Uri,
+): Promise<Manifest | null> {
   try {
-    const bytes = await vscode.workspace.fs.readFile(manifestUri(root));
+    const bytes = await vscode.workspace.fs.readFile(manifestUri(skillsRoot));
     return JSON.parse(Buffer.from(bytes).toString('utf8')) as Manifest;
   } catch {
     return null;
@@ -44,7 +69,7 @@ async function listBundled(
         vscode.Uri.joinPath(dir, file),
       );
       out.push({
-        rel: `.agents/skills/${name}/${file}`,
+        rel: `${name}/${file}`,
         content: Buffer.from(bytes).toString('utf8'),
       });
     }
@@ -52,16 +77,15 @@ async function listBundled(
   return out;
 }
 
-/** Deploy (or overwrite) the bundled Skills. Returns the deployed version. */
-export async function deploySkills(
-  root: vscode.Uri,
+async function deployToRoot(
+  skillsRoot: vscode.Uri,
   extensionUri: vscode.Uri,
   version: string,
 ): Promise<void> {
   const files = await listBundled(extensionUri);
   const manifest: Manifest = { version, files: {} };
   for (const f of files) {
-    const target = vscode.Uri.joinPath(root, ...f.rel.split('/'));
+    const target = vscode.Uri.joinPath(skillsRoot, ...f.rel.split('/'));
     await vscode.workspace.fs.writeFile(
       target,
       Buffer.from(f.content, 'utf8'),
@@ -69,9 +93,19 @@ export async function deploySkills(
     manifest.files[f.rel] = hash(f.content);
   }
   await vscode.workspace.fs.writeFile(
-    manifestUri(root),
+    manifestUri(skillsRoot),
     Buffer.from(JSON.stringify(manifest, null, 2), 'utf8'),
   );
+}
+
+/** Deploy (or overwrite) the bundled Skills in every personal root. */
+export async function deploySkills(
+  extensionUri: vscode.Uri,
+  version: string,
+): Promise<void> {
+  for (const root of personalSkillsRoots()) {
+    await deployToRoot(root, extensionUri, version);
+  }
 }
 
 export type SkillsState =
@@ -80,27 +114,177 @@ export type SkillsState =
   | { kind: 'updateAvailable'; modified: boolean };
 
 export async function checkSkills(
-  root: vscode.Uri,
   bundledVersion: string,
 ): Promise<SkillsState> {
-  const manifest = await readManifest(root);
-  if (!manifest) return { kind: 'notInstalled' };
-  if (manifest.version === bundledVersion) return { kind: 'current' };
-  // Bundled version differs: check whether deployed files were user-edited.
+  let anyManifest = false;
+  let needsDeploy = false;
   let modified = false;
-  for (const [rel, expected] of Object.entries(manifest.files)) {
-    try {
-      const bytes = await vscode.workspace.fs.readFile(
-        vscode.Uri.joinPath(root, ...rel.split('/')),
-      );
-      if (hash(Buffer.from(bytes).toString('utf8')) !== expected) {
+  for (const root of personalSkillsRoots()) {
+    const manifest = await readManifest(root);
+    if (!manifest) {
+      needsDeploy = true;
+      continue;
+    }
+    anyManifest = true;
+    if (manifest.version !== bundledVersion) needsDeploy = true;
+    for (const [rel, expected] of Object.entries(manifest.files)) {
+      try {
+        const bytes = await vscode.workspace.fs.readFile(
+          vscode.Uri.joinPath(root, ...rel.split('/')),
+        );
+        if (hash(Buffer.from(bytes).toString('utf8')) !== expected) {
+          modified = true;
+          break;
+        }
+      } catch {
         modified = true;
         break;
       }
-    } catch {
-      modified = true;
-      break;
+    }
+    if (modified) break;
+  }
+  if (!anyManifest) return { kind: 'notInstalled' };
+  if (needsDeploy) return { kind: 'updateAvailable', modified };
+  return { kind: 'current' };
+}
+
+/**
+ * Remove the deployed Skills from every personal root. VS Code gives
+ * extensions no uninstall hook, so this is the manual pre-uninstall
+ * cleanup. Only files that are verifiably ours are deleted (hash match
+ * against the deployment manifest or the bundled copy); edited files are
+ * kept and reported unless `force` is set. Other people's skills in the
+ * same folders are never touched.
+ */
+export async function removeSkills(
+  extensionUri: vscode.Uri,
+  force: boolean,
+): Promise<{ deleted: number; keptModified: string[] }> {
+  const bundled = await listBundled(extensionUri);
+  const bundledHash = new Map(
+    bundled.map((f) => [f.rel, hash(f.content)] as const),
+  );
+  let deleted = 0;
+  const keptModified: string[] = [];
+  for (const root of personalSkillsRoots()) {
+    const manifest = await readManifest(root);
+    let allRemoved = true;
+    for (const name of SKILL_NAMES) {
+      const rels = new Set(
+        [...bundledHash.keys(), ...Object.keys(manifest?.files ?? {})].filter(
+          (r) => r.startsWith(`${name}/`),
+        ),
+      );
+      for (const rel of rels) {
+        const uri = vscode.Uri.joinPath(root, ...rel.split('/'));
+        let content: string;
+        try {
+          const bytes = await vscode.workspace.fs.readFile(uri);
+          content = Buffer.from(bytes).toString('utf8');
+        } catch {
+          continue;
+        }
+        const ours =
+          manifest?.files[rel] === hash(content) ||
+          bundledHash.get(rel) === hash(content);
+        if (!ours && !force) {
+          keptModified.push(rel);
+          allRemoved = false;
+          continue;
+        }
+        await vscode.workspace.fs.delete(uri);
+        deleted += 1;
+      }
+      try {
+        await vscode.workspace.fs.delete(
+          vscode.Uri.joinPath(root, name),
+          { recursive: false },
+        );
+      } catch {
+        // Not empty or already gone; leave it.
+      }
+    }
+    if (allRemoved) {
+      try {
+        await vscode.workspace.fs.delete(manifestUri(root));
+      } catch {
+        // Already gone.
+      }
     }
   }
-  return { kind: 'updateAvailable', modified };
+  return { deleted, keptModified };
+}
+
+// --- Legacy per-workspace deployment (<= 1.0.x) ---
+
+function legacyManifestUri(wsRoot: vscode.Uri): vscode.Uri {
+  return vscode.Uri.joinPath(wsRoot, '.jam', 'skills-manifest.json');
+}
+
+export type LegacyState = 'none' | 'unmodified' | 'modified';
+
+export async function checkLegacyWorkspaceSkills(
+  wsRoot: vscode.Uri,
+): Promise<LegacyState> {
+  let manifest: Manifest | null = null;
+  try {
+    const bytes = await vscode.workspace.fs.readFile(
+      legacyManifestUri(wsRoot),
+    );
+    manifest = JSON.parse(Buffer.from(bytes).toString('utf8')) as Manifest;
+  } catch {
+    return 'none';
+  }
+  for (const [rel, expected] of Object.entries(manifest.files)) {
+    try {
+      const bytes = await vscode.workspace.fs.readFile(
+        vscode.Uri.joinPath(wsRoot, ...rel.split('/')),
+      );
+      if (hash(Buffer.from(bytes).toString('utf8')) !== expected) {
+        return 'modified';
+      }
+    } catch {
+      return 'modified';
+    }
+  }
+  return 'unmodified';
+}
+
+/** Remove a legacy workspace deployment. Call only when it is unmodified. */
+export async function removeLegacyWorkspaceSkills(
+  wsRoot: vscode.Uri,
+): Promise<void> {
+  let manifest: Manifest | null = null;
+  try {
+    const bytes = await vscode.workspace.fs.readFile(
+      legacyManifestUri(wsRoot),
+    );
+    manifest = JSON.parse(Buffer.from(bytes).toString('utf8')) as Manifest;
+  } catch {
+    return;
+  }
+  for (const rel of Object.keys(manifest.files)) {
+    try {
+      await vscode.workspace.fs.delete(
+        vscode.Uri.joinPath(wsRoot, ...rel.split('/')),
+      );
+    } catch {
+      // Already gone; keep going.
+    }
+  }
+  for (const name of SKILL_NAMES) {
+    try {
+      await vscode.workspace.fs.delete(
+        vscode.Uri.joinPath(wsRoot, '.agents', 'skills', name),
+        { recursive: false },
+      );
+    } catch {
+      // Not empty or already gone; leave it.
+    }
+  }
+  try {
+    await vscode.workspace.fs.delete(legacyManifestUri(wsRoot));
+  } catch {
+    // Already gone.
+  }
 }

@@ -16,7 +16,13 @@ import {
   PinAnchor,
 } from './pins';
 import { parseSheet, toSheet } from './sheet';
-import { checkSkills, deploySkills } from './skills';
+import {
+  checkLegacyWorkspaceSkills,
+  checkSkills,
+  deploySkills,
+  removeLegacyWorkspaceSkills,
+  removeSkills,
+} from './skills';
 
 const LABEL_COLORS = [
   '#e06c60', '#61afef', '#98c379', '#e5c07b', '#c678dd',
@@ -585,15 +591,28 @@ async function watchReturnFile(
   }
 }
 
-async function maybeUpdateSkills(
+async function retireLegacyWorkspaceSkills(
   context: vscode.ExtensionContext,
 ): Promise<void> {
   const root = wsRoot();
   if (!root) return;
   const version = String(context.extension.packageJSON.version);
-  const state = await checkSkills(root, version);
+  if ((await checkSkills(version)).kind !== 'current') return;
+  const legacy = await checkLegacyWorkspaceSkills(root);
+  if (legacy === 'unmodified') {
+    await removeLegacyWorkspaceSkills(root);
+  } else if (legacy === 'modified') {
+    void vscode.window.showWarningMessage(t('skills.legacyKept'));
+  }
+}
+
+async function maybeUpdateSkills(
+  context: vscode.ExtensionContext,
+): Promise<void> {
+  const version = String(context.extension.packageJSON.version);
+  const state = await checkSkills(version);
   if (state.kind === 'updateAvailable' && !state.modified) {
-    await deploySkills(root, context.extensionUri, version);
+    await deploySkills(context.extensionUri, version);
     void vscode.window.showInformationMessage(
       t('skills.updatedTo', version),
     );
@@ -604,9 +623,18 @@ async function maybeUpdateSkills(
       t('common.skip'),
     );
     if (choice === t('common.overwrite')) {
-      await deploySkills(root, context.extensionUri, version);
+      await deploySkills(context.extensionUri, version);
+    }
+  } else if (state.kind === 'notInstalled') {
+    // Migration from <= 1.0.x: a legacy workspace deployment proves the
+    // user already opted in, so move it to the personal folders.
+    const root = wsRoot();
+    if (root && (await checkLegacyWorkspaceSkills(root)) !== 'none') {
+      await deploySkills(context.extensionUri, version);
+      void vscode.window.showInformationMessage(t('skills.migrated'));
     }
   }
+  await retireLegacyWorkspaceSkills(context);
 }
 
 export async function activate(
@@ -768,10 +796,9 @@ export async function activate(
   });
 
   const doDeploy = async (message: string): Promise<void> => {
-    const root = wsRoot();
-    if (!root) return;
     const version = String(context.extension.packageJSON.version);
-    await deploySkills(root, context.extensionUri, version);
+    await deploySkills(context.extensionUri, version);
+    await retireLegacyWorkspaceSkills(context);
     void vscode.window.showInformationMessage(message);
   };
 
@@ -787,6 +814,34 @@ export async function activate(
     );
     if (choice !== t('common.overwrite')) return;
     await doDeploy(t('skills.updatedLatest'));
+  });
+
+  reg('whatabout.removeSkills', async () => {
+    const choice = await vscode.window.showWarningMessage(
+      t('skills.removeConfirm'),
+      t('common.delete'),
+      t('common.cancel'),
+    );
+    if (choice !== t('common.delete')) return;
+    let res = await removeSkills(context.extensionUri, false);
+    if (res.keptModified.length > 0) {
+      const force = await vscode.window.showWarningMessage(
+        t('skills.removeModifiedWarn', res.keptModified.length),
+        t('common.delete'),
+        t('common.cancel'),
+      );
+      if (force === t('common.delete')) {
+        res = await removeSkills(context.extensionUri, true);
+      } else {
+        void vscode.window.showInformationMessage(
+          t('skills.removeKept', res.keptModified.length),
+        );
+        return;
+      }
+    }
+    void vscode.window.showInformationMessage(
+      res.deleted > 0 ? t('skills.removed') : t('skills.nothingToRemove'),
+    );
   });
 
   context.subscriptions.push(
