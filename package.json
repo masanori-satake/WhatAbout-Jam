@@ -175,7 +175,7 @@
     "typecheck": "tsc --noEmit",
     "watch": "node esbuild.mjs --watch"
   },
-  "version": "1.3.1",
+  "version": "1.4.0",
   "icon": "icon.png",
   "keywords": [
     "ai",

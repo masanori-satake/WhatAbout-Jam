@@ -323,15 +323,24 @@ function refreshDecorations(): void {
           Math.min(pin.endLine - 1, editor.document.lineCount - 1),
         ).text.length,
       );
-      const opt: vscode.DecorationOptions = {
-        range,
-        hoverMessage: new vscode.MarkdownString(
-          `**${pin.id}** · ${pin.source === 'ai' ? 'AI' : 'You'} · round ${pin.round}` +
-            (pin.note ? `
+      // The hover carries the pin's actions, so judging a pin never
+      // requires leaving the editor for the Pins view: read the note,
+      // then resolve or delete right here on the whiteboard.
+      const hover = new vscode.MarkdownString(
+        `**${pin.id}** · ${pin.source === 'ai' ? 'AI' : 'You'} · round ${pin.round}` +
+          (pin.note ? `
 
 ${escapeMarkdown(pin.note)}` : ''),
-        ),
+      );
+      hover.isTrusted = {
+        enabledCommands: ['whatabout.resolvePin', 'whatabout.deletePin'],
       };
+      const hoverArgs = encodeURIComponent(JSON.stringify([pin.id]));
+      hover.appendMarkdown(
+        `\n\n[${t('hover.resolve')}](command:whatabout.resolvePin?${hoverArgs})` +
+          ` · [${t('hover.delete')}](command:whatabout.deletePin?${hoverArgs})`,
+      );
+      const opt: vscode.DecorationOptions = { range, hoverMessage: hover };
       const list = byLabel.get(pin.label) ?? [];
       list.push(opt);
       byLabel.set(pin.label, list);
@@ -769,10 +778,16 @@ export async function activate(
     editor.revealRange(range, vscode.TextEditorRevealType.InCenter);
   });
 
-  reg('whatabout.deletePin', async (node?: TreeNode) => {
-    if (!node || node.kind !== 'pin') return;
-    tombstone([node.pin.id]);
-    session.pins = session.pins.filter((p) => p.id !== node.pin.id);
+  reg('whatabout.deletePin', async (arg?: TreeNode | string) => {
+    const id =
+      typeof arg === 'string'
+        ? arg
+        : arg?.kind === 'pin'
+          ? arg.pin.id
+          : undefined;
+    if (!id || !session.pins.some((p) => p.id === id)) return;
+    tombstone([id]);
+    session.pins = session.pins.filter((p) => p.id !== id);
     pruneLabels(session, protectedLabels);
     await persist();
     await consumeReturnFiles();
@@ -813,9 +828,15 @@ export async function activate(
     composer?.setLabels(session.labels);
   });
 
-  reg('whatabout.resolvePin', async (node?: TreeNode) => {
-    if (!node || node.kind !== 'pin') return;
-    node.pin.status = 'resolved';
+  reg('whatabout.resolvePin', async (arg?: TreeNode | string) => {
+    const pin =
+      typeof arg === 'string'
+        ? session.pins.find((p) => p.id === arg)
+        : arg?.kind === 'pin'
+          ? arg.pin
+          : undefined;
+    if (!pin) return;
+    pin.status = 'resolved';
     await persist();
     tree.refresh();
     updateBadge();
