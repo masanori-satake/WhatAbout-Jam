@@ -46,6 +46,17 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null;
 }
 
+/** Lenient proposal parse: a malformed proposal is dropped, never
+ * allowed to sink the pin that carries it. */
+function validProposal(raw: unknown): Pin['proposal'] {
+  if (!isRecord(raw)) return undefined;
+  if (raw.kind === 'delete') return { kind: 'delete' };
+  if (raw.kind === 'replace' && typeof raw.text === 'string' && raw.text !== '') {
+    return { kind: 'replace', text: raw.text };
+  }
+  return undefined;
+}
+
 function validPin(raw: unknown): Pin | null {
   if (!isRecord(raw)) return null;
   const { id, label, file, startLine, endLine, note, status, source, round, anchor, seen } =
@@ -56,6 +67,7 @@ function validPin(raw: unknown): Pin | null {
   if (typeof startLine !== 'number' || startLine < 1) return null;
   const end = typeof endLine === 'number' && endLine >= startLine ? endLine : startLine;
   const a = isRecord(anchor) ? anchor : {};
+  const proposal = validProposal((raw as Record<string, unknown>).proposal);
   return {
     id,
     label,
@@ -63,7 +75,11 @@ function validPin(raw: unknown): Pin | null {
     startLine,
     endLine: end,
     note: typeof note === 'string' ? note : '',
+    ...(proposal ? { proposal } : {}),
     status: status === 'resolved' || status === 'lost' ? status : 'open',
+    ...((raw as Record<string, unknown>).resolvedBy === 'proposal'
+      ? { resolvedBy: 'proposal' as const }
+      : {}),
     source: source === 'ai' ? 'ai' : 'user',
     round: typeof round === 'number' && round >= 1 ? round : 1,
     seen: typeof seen === 'boolean' ? seen : source !== 'ai',

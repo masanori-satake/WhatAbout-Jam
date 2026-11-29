@@ -3,6 +3,16 @@
 export type PinStatus = 'open' | 'resolved' | 'lost';
 export type PinSource = 'user' | 'ai';
 
+/** A machine-readable change an AI pin proposes for its own range.
+ * The note carries the "why" in words; the proposal carries the "what"
+ * in a form the extension can verify. When the user carries the
+ * proposal out (by hand, in their own editor), the pin resolves
+ * itself — see checkFulfilment in anchor.ts. The extension never
+ * applies a proposal; it only detects that it happened. */
+export type PinProposal =
+  | { kind: 'delete' }
+  | { kind: 'replace'; text: string };
+
 export interface PinAnchor {
   /** Full text of the pinned range (lines joined with \n). */
   text: string;
@@ -24,7 +34,12 @@ export interface Pin {
   /** 1-based, inclusive. */
   endLine: number;
   note: string;
+  /** Optional change proposal (AI pins, via the return path only). */
+  proposal?: PinProposal;
   status: PinStatus;
+  /** Set when the pin resolved itself because its proposal was
+   * carried out; absent for pins the user resolved by hand. */
+  resolvedBy?: 'proposal';
   source: PinSource;
   /** Exchange round in which this pin was created (1-based). */
   round: number;

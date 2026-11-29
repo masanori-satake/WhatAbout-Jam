@@ -70,3 +70,24 @@ decisions next to the code.
   match with context, then exact match anywhere, then a unique first
   line). A pin that cannot be relocated becomes `lost` instead of
   pointing at the wrong place.
+
+## Proposals
+
+- An AI pin may carry a machine-readable `proposal` next to its note:
+  `{ kind: "delete" }` or `{ kind: "replace", text }`, covering exactly
+  the pinned range. The note says why (in words, in the user's
+  language); the proposal says what (in a verifiable form). Proposals
+  arrive only through the return path; the writer script validates
+  them and drops a malformed one without sinking the pin.
+- When relocation fails for a proposal pin, the extension checks
+  fulfilment before marking the pin lost: a delete counts only when
+  no line of the range survives anywhere in the file, a replace only
+  when the proposed text is found with the anchor's before/after
+  context intact. On fulfilment the pin resolves itself with
+  `resolvedBy: "proposal"`, shown in the Pins view as "proposal
+  fulfilled".
+- Detection only, by decision: the extension never applies a proposal
+  or edits user code. It is a whiteboard, not an editor. Conservative
+  misses (partial deletions, rewrites that also touch neighbouring
+  lines, ranges containing ubiquitous lines) stay open or lost rather
+  than resolving on a guess.

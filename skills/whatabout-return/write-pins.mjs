@@ -8,6 +8,12 @@
 //   "label", "name" and "endLine" are optional. New labels get the next
 //   unused letter; ids are assigned without colliding with existing pins.
 //
+//   An entry may carry a "proposal" for exactly its pinned range:
+//     { "kind": "delete" }  or  { "kind": "replace", "text": "..." }
+//   When the user carries a proposal out, the extension resolves the
+//   pin automatically. A malformed proposal is dropped (the pin is
+//   still written) and reported in the result's errors.
+//
 // The script fills each pin's anchor from the actual file, rejects entries
 // whose file or lines do not check out, and reports per-entry results as
 // JSON on stdout: { "written": <n>, "errors": ["..."] }.
@@ -23,6 +29,37 @@ function readJson(file) {
   } catch {
     return null;
   }
+}
+
+// A proposal is a snippet for one pinned range, not a file dump.
+const PROPOSAL_MAX_LINES = 100;
+const PROPOSAL_MAX_CHARS = 8192;
+
+function validProposal(raw, where, errors) {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    errors.push(`${where}: proposal must be an object`);
+    return undefined;
+  }
+  if (raw.kind === 'delete') return { kind: 'delete' };
+  if (raw.kind === 'replace') {
+    if (typeof raw.text !== 'string' || raw.text === '') {
+      errors.push(`${where}: a replace proposal needs a non-empty text`);
+      return undefined;
+    }
+    if (
+      raw.text.length > PROPOSAL_MAX_CHARS ||
+      raw.text.split('\n').length > PROPOSAL_MAX_LINES
+    ) {
+      errors.push(
+        `${where}: proposal text exceeds the limit (${PROPOSAL_MAX_LINES} lines / ${PROPOSAL_MAX_CHARS} chars)`,
+      );
+      return undefined;
+    }
+    return { kind: 'replace', text: raw.text };
+  }
+  errors.push(`${where}: proposal.kind must be "delete" or "replace"`);
+  return undefined;
 }
 
 function main() {
@@ -126,6 +163,7 @@ function main() {
     if (!labels.has(label)) labels.set(label, typeof e.name === 'string' ? e.name : '');
     const id = nextId(label);
     usedIds.add(id);
+    const proposal = validProposal(e.proposal, where, errors);
     outPins.push({
       id,
       label,
@@ -133,6 +171,7 @@ function main() {
       startLine: start,
       endLine: end,
       note: typeof e.note === 'string' ? e.note : '',
+      ...(proposal ? { proposal } : {}),
       status: 'open',
       source: 'ai',
       round,

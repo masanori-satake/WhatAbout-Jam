@@ -14,13 +14,17 @@ Do not hand-write the return JSON. Use the bundled script, which validates every
 
    ```json
    [
-     { "label": "C", "name": "redundant code", "file": "src/a.ts", "startLine": 20, "endLine": 24, "note": "Duplicates the helper in B1 — safe to remove" },
+     { "label": "C", "name": "redundant code", "file": "src/a.ts", "startLine": 20, "endLine": 24, "note": "Duplicates the helper in B1 — safe to remove", "proposal": { "kind": "delete" } },
      { "file": "src/b.ts", "startLine": 8, "note": "Where the fix landed" }
    ]
    ```
 
    - **Label ownership**: a label belongs to whoever pinned under it first. Never reuse a label that holds the user's pins — your pins would pollute the user's grouping. For locations that answer or relate to a user label, take a **new** label and name it `Re: <label> — <topic>` (for example `Re: C — root check improvements`). You may reuse a label that holds only your own earlier pins. If you pass a user label anyway, the script remaps it to a fresh label and reports the remap.
    - Lines are 1-based and must be lines you actually verified in the file.
+   - **Proposals (optional)**: when a pin *suggests a change* to exactly the range it pins, add a machine-readable `proposal` next to the note (the note still says why, in words):
+     - `{ "kind": "delete" }` — you advise removing the pinned range itself.
+     - `{ "kind": "replace", "text": "..." }` — you advise replacing the whole pinned range; `text` is the complete replacement for that range (at most 100 lines).
+     Attach a proposal only when the change is exactly the pinned range — never for pins that merely point, ask, or show an example. If the user carries the proposal out, the extension notices and resolves the pin on its own, so a fulfilled proposal needs no follow-up from you. A malformed proposal is dropped by the script (the pin is still written) and reported in its errors.
 3. Run the script bundled with this skill — it sits next to this SKILL.md in the personal skill folder — from the workspace root (the script reads and writes `.jam/` relative to the current directory):
 
    ```bash

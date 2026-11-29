@@ -19,6 +19,14 @@ const STRINGS = {
   'composer.labelsHint': ['（複数選べます）', '(you can select several)'],
   'hover.resolve': ['解決', 'Resolve'],
   'hover.delete': ['削除', 'Delete'],
+  'hover.proposalDelete': [
+    'AIの提案：この範囲を削除',
+    'AI proposal: delete this range',
+  ],
+  'hover.proposalReplace': [
+    'AIの提案：次のコードに置き換え',
+    'AI proposal: replace with the following code',
+  ],
   'composer.needLabel': [
     'ラベルを1つ以上選ぶか、新規ラベルに名前を付けてください',
     'Select at least one label, or name a new one',
@@ -49,6 +57,7 @@ const STRINGS = {
   'tree.unreadPin': ['読めなかったピン: {0}', 'Unreadable pin: {0}'],
   'tree.lost': ['（行方不明）', ' (lost)'],
   'tree.resolved': ['（解決済み）', ' (resolved)'],
+  'tree.fulfilled': ['（提案どおり実施）', ' (proposal fulfilled)'],
   'skills.updatedTo': [
     'WhatAbout: 同梱 Skills を {0} に更新しました',
     'WhatAbout: Bundled Skills updated to {0}',

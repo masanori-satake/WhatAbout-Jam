@@ -108,6 +108,47 @@ test('script allows reusing an AI-owned label', () => {
   assert.equal(summary.remapped.length, 0);
 });
 
+test('script keeps valid proposals and drops malformed ones', () => {
+  const dir = fixture();
+  const entries = [
+    { file: 'a.ts', startLine: 2, note: 'del', proposal: { kind: 'delete' } },
+    {
+      file: 'a.ts',
+      startLine: 3,
+      note: 'rep',
+      proposal: { kind: 'replace', text: 'THREE' },
+    },
+    { file: 'a.ts', startLine: 4, note: 'bad kind', proposal: { kind: 'move' } },
+    { file: 'a.ts', startLine: 5, note: 'no text', proposal: { kind: 'replace' } },
+  ];
+  fs.writeFileSync(
+    path.join(dir, 'entries.json'),
+    JSON.stringify(entries, null, 2),
+  );
+  const out = execFileSync('node', [SCRIPT, 'entries.json'], {
+    cwd: dir,
+    encoding: 'utf8',
+  });
+  const summary = JSON.parse(out) as { written: number; errors: string[] };
+  assert.equal(summary.written, 4);
+  assert.equal(summary.errors.length, 2);
+  assert.ok(summary.errors.every((e) => e.includes('proposal')));
+
+  const doc = JSON.parse(
+    fs.readFileSync(path.join(dir, '.jam', 'return.json'), 'utf8'),
+  ) as {
+    pins: { note: string; proposal?: unknown }[];
+  };
+  const byNote = new Map(doc.pins.map((p) => [p.note, p]));
+  assert.deepEqual(byNote.get('del')?.proposal, { kind: 'delete' });
+  assert.deepEqual(byNote.get('rep')?.proposal, {
+    kind: 'replace',
+    text: 'THREE',
+  });
+  assert.equal(byNote.get('bad kind')?.proposal, undefined);
+  assert.equal(byNote.get('no text')?.proposal, undefined);
+});
+
 test('script rejects entries that escape the workspace', () => {
   const dir = fixture();
   const entries = [
