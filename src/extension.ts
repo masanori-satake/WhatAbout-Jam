@@ -34,6 +34,10 @@ interface StoredState {
 }
 
 let session: Session = emptySession();
+/** Labels created during this session: protected from pruning while
+ * they hold no pin yet, so the composer can create labels first and
+ * pin afterwards. The protection lapses at restart (restore prunes). */
+const protectedLabels = new Set<string>();
 let unreadLines: string[] = [];
 let tree: PinTreeProvider;
 let treeView: vscode.TreeView<TreeNode>;
@@ -84,7 +88,11 @@ async function addPinFromComposer(
   if (!wsRoot()) return t('composer.needWorkspace');
   if (!lastSnapshot) return t('composer.noSelection');
   const targets = [...labelIds];
-  if (newLabelName) targets.push(startLabel(session, newLabelName));
+  if (newLabelName) {
+    const id = startLabel(session, newLabelName);
+    protectedLabels.add(id);
+    targets.push(id);
+  }
   if (!targets.length) return t('composer.needLabel');
   // One pin per selected label: the same location can belong to several
   // groupings at once (e.g. A: wording worries, B: logic worries).
@@ -108,6 +116,22 @@ async function addPinFromComposer(
   tree.refresh();
   refreshDecorations();
   composer?.setLabels(session.labels);
+  return null;
+}
+/** Create a label from the composer, before any pin exists for it.
+ * The label is protected from pruning for the rest of this session,
+ * appears in the Pins view with a 0 count (so it can be deleted if
+ * created by mistake), and is selected in the composer. */
+async function createLabelFromComposer(
+  name: string,
+): Promise<string | null> {
+  if (!wsRoot()) return t('composer.needWorkspace');
+  const id = startLabel(session, name);
+  protectedLabels.add(id);
+  await persist();
+  tree.refresh();
+  composer?.setLabels(session.labels);
+  composer?.notifyLabelCreated(id);
   return null;
 }
 let output: vscode.OutputChannel;
@@ -153,6 +177,10 @@ async function restore(): Promise<void> {
       const doc = parsePinsJson(text);
       if (doc.pins.length > 0 || doc.labels.length > 0) {
         session = sessionFromDocument(doc);
+        // Startup tidy: labels left pin-less by a previous session go
+        // away here. Labels created in this session are protected
+        // (see protectedLabels) until they gain a pin.
+        pruneLabels(session);
         return;
       }
     }
@@ -423,9 +451,12 @@ class PinTreeProvider implements vscode.TreeDataProvider<TreeNode> {
 
   getChildren(node?: TreeNode): TreeNode[] {
     if (!node) {
-      const out: TreeNode[] = session.labels
-        .filter((l) => session.pins.some((p) => p.label === l.id))
-        .map((l) => ({ kind: 'label', label: l.id }));
+      // Pin-less labels are listed too (with a 0 count), so a label
+      // created by mistake can be seen and deleted here.
+      const out: TreeNode[] = session.labels.map((l) => ({
+        kind: 'label',
+        label: l.id,
+      }));
       for (const line of unreadLines) out.push({ kind: 'unread', line });
       return out;
     }
@@ -444,7 +475,7 @@ async function mergeParsedSheet(text: string): Promise<number> {
   for (const label of parsed.labels) ensureLabel(session, label.id, label.name);
   for (const pin of parsed.pins) await hydratePin(pin);
   const added = mergeAiPins(session, parsed.pins);
-  pruneLabels(session);
+  pruneLabels(session, protectedLabels);
   await persist();
   tree.refresh();
   updateBadge();
@@ -460,7 +491,7 @@ async function mergeReturnJson(text: string): Promise<number> {
     if (!pin.anchor.text) await hydratePin(pin);
   }
   const added = mergeAiPins(session, doc.pins);
-  pruneLabels(session);
+  pruneLabels(session, protectedLabels);
   await persist();
   tree.refresh();
   updateBadge();
@@ -663,7 +694,10 @@ export async function activate(
   context.subscriptions.push(treeView);
   eolDecorationType = vscode.window.createTextEditorDecorationType({});
   context.subscriptions.push(eolDecorationType);
-  composer = new ComposerProvider({ onAdd: addPinFromComposer });
+  composer = new ComposerProvider({
+    onAdd: addPinFromComposer,
+    onCreateLabel: createLabelFromComposer,
+  });
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider('whatabout.composer', composer),
   );
@@ -725,7 +759,7 @@ export async function activate(
     if (!node || node.kind !== 'pin') return;
     tombstone([node.pin.id]);
     session.pins = session.pins.filter((p) => p.id !== node.pin.id);
-    pruneLabels(session);
+    pruneLabels(session, protectedLabels);
     await persist();
     await consumeReturnFiles();
     tree.refresh();
@@ -755,7 +789,8 @@ export async function activate(
     );
     session.pins = session.pins.filter((p) => p.label !== node.label);
     session.labels = session.labels.filter((l) => l.id !== node.label);
-    pruneLabels(session);
+    protectedLabels.delete(node.label);
+    pruneLabels(session, protectedLabels);
     await persist();
     await consumeReturnFiles();
     tree.refresh();

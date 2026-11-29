@@ -98,3 +98,9 @@ First store release candidate.
 ## [1.2.0] - 2026-11-29
 
 - The Pin Composer now accepts multiple labels for one selection: label chips toggle, and pressing Add Pin creates one pin per selected label, so the same location can carry several concerns at once (for example A: wording worries and B: logic worries). A new label can be combined with existing ones. The pin format and the bundled Skills are unchanged — the editor, the Pins view and the return path already supported several pins on one location.
+
+## [1.3.0] - 2026-11-29
+
+- Labels can now be created on their own in the Pin Composer: type a name and press Create (or Enter) and the label exists immediately, selected and ready — create several fresh labels first, then pin them all in one Add Pin. Until now a label only came into existence at the moment a pin was added, so attaching two new labels to one location meant two rounds of pinning (with a risk of duplicating the first label's pin).
+- Pin-less labels are listed in the WhatAbout: Pins view with a 0 count, so a label created by mistake can be deleted there with the existing Delete Label action.
+- Labels created during a session are protected from the automatic pruning of empty labels until they gain a pin; labels still pin-less at the next startup are tidied away then.

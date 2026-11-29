@@ -70,10 +70,15 @@ export function anchorFromLines(
 
 /** Remove labels that no longer hold any pin, and repair currentLabel.
  * A label is just a grouping for its pins; with no pins left it should
- * not linger in the composer chips or block its letter. */
-export function pruneLabels(session: Session): void {
-  session.labels = session.labels.filter((l) =>
-    session.pins.some((p) => p.label === l.id),
+ * not linger in the composer chips or block its letter. Labels in
+ * `keep` survive without pins — the composer protects labels it has
+ * just created, so they are not pruned before their first pin. */
+export function pruneLabels(
+  session: Session,
+  keep?: ReadonlySet<string>,
+): void {
+  session.labels = session.labels.filter(
+    (l) => session.pins.some((p) => p.label === l.id) || keep?.has(l.id),
   );
   if (
     session.currentLabel &&

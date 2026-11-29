@@ -32,6 +32,7 @@ const STRINGS = {
   ],
   'composer.add': ['ピンを追加', 'Add Pin'],
   'composer.newLabelChip': ['＋ 新規ラベル', '+ New Label'],
+  'composer.createLabel': ['作成', 'Create'],
   'composer.added': ['ピンを追加しました', 'Pin added'],
   'composer.needWorkspace': [
     'ワークスペースを開いてください',
