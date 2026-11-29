@@ -199,3 +199,24 @@ test('pruneLabels drops empty labels and repairs currentLabel', () => {
   );
   assert.equal(s.currentLabel, 'C');
 });
+
+test('pruneLabels keeps protected pin-less labels', () => {
+  const s: Session = {
+    title: 't',
+    round: 1,
+    currentLabel: 'B',
+    deletedIds: [],
+    labels: [
+      { id: 'A', name: '' },
+      { id: 'B', name: 'just created' },
+      { id: 'C', name: '' },
+    ],
+    pins: [pin({ id: 'A1', label: 'A' })],
+  };
+  pruneLabels(s, new Set(['B']));
+  assert.deepEqual(
+    s.labels.map((l) => l.id),
+    ['A', 'B'],
+  );
+  assert.equal(s.currentLabel, 'B');
+});
