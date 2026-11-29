@@ -463,7 +463,7 @@ class PinTreeProvider implements vscode.TreeDataProvider<TreeNode> {
     item.description =
       `${pin.source === 'ai' ? 'AI · ' : ''}R${pin.round}` +
       (pin.note ? ` · ${pin.note}` : '');
-    item.contextValue = 'pin';
+    item.contextValue = pin.status === 'resolved' ? 'pinResolved' : 'pin';
     item.command = {
       command: 'whatabout.revealPin',
       title: 'Reveal Pin',
@@ -837,6 +837,21 @@ export async function activate(
           : undefined;
     if (!pin) return;
     pin.status = 'resolved';
+    await persist();
+    tree.refresh();
+    updateBadge();
+    refreshDecorations();
+  });
+
+  reg('whatabout.reopenPin', async (arg?: TreeNode | string) => {
+    const pin =
+      typeof arg === 'string'
+        ? session.pins.find((p) => p.id === arg)
+        : arg?.kind === 'pin'
+          ? arg.pin
+          : undefined;
+    if (!pin || pin.status !== 'resolved') return;
+    pin.status = 'open';
     await persist();
     tree.refresh();
     updateBadge();

@@ -6,6 +6,7 @@
   "cmd.copySheet": "Copy Jam Sheet",
   "cmd.importSheet": "Import Jam Sheet from Clipboard",
   "cmd.resolvePin": "Resolve Pin",
+  "cmd.reopenPin": "Reopen Pin",
   "cmd.deletePin": "Delete Pin",
   "cmd.deleteLabel": "Delete Label (and Its Pins)",
   "cmd.clearSession": "End Session (Discard All Pins)",
