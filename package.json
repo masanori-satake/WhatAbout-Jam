@@ -37,6 +37,12 @@
       },
       {
         "category": "WhatAbout",
+        "command": "whatabout.reopenPin",
+        "title": "%cmd.reopenPin%",
+        "icon": "$(refresh)"
+      },
+      {
+        "category": "WhatAbout",
         "command": "whatabout.clearSession",
         "title": "%cmd.clearSession%"
       },
@@ -109,6 +115,26 @@
           "group": "1_actions"
         },
         {
+          "command": "whatabout.reopenPin",
+          "when": "view == whatabout.pins && viewItem == pinResolved",
+          "group": "inline"
+        },
+        {
+          "command": "whatabout.reopenPin",
+          "when": "view == whatabout.pins && viewItem == pinResolved",
+          "group": "1_actions"
+        },
+        {
+          "command": "whatabout.deletePin",
+          "when": "view == whatabout.pins && viewItem == pinResolved",
+          "group": "inline"
+        },
+        {
+          "command": "whatabout.deletePin",
+          "when": "view == whatabout.pins && viewItem == pinResolved",
+          "group": "1_actions"
+        },
+        {
           "command": "whatabout.deleteLabel",
           "when": "view == whatabout.pins && viewItem == label",
           "group": "inline"
@@ -175,7 +201,7 @@
     "typecheck": "tsc --noEmit",
     "watch": "node esbuild.mjs --watch"
   },
-  "version": "1.4.0",
+  "version": "1.5.0",
   "icon": "icon.png",
   "keywords": [
     "ai",

@@ -112,3 +112,7 @@ First store release candidate.
 ## [1.4.0] - 2026-11-29
 
 - Pins can now be judged where they stand: a pin's hover in the editor carries "Mark resolved" and "Delete" actions, so reading an AI pin and deciding "fair point" or "you are worrying too much" completes on the editor itself — no trip to the Pins view, no context switch away from the code. The commands also accept a pin id directly, which is what the hover links use.
+
+## [1.5.0] - 2026-11-29
+
+- Resolving a pin is no longer one-way: a resolved pin can be reopened from the Pins view (Reopen Pin, inline and in the right-click menu), which puts it back on the editor as an open pin. Resolved pins now carry their own tree context, so they offer Reopen and Delete instead of Resolve.

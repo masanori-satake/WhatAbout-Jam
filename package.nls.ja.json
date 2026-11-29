@@ -6,6 +6,7 @@
   "cmd.copySheet": "Jam シートをコピー",
   "cmd.importSheet": "クリップボードから Jam シートを取り込む",
   "cmd.resolvePin": "ピンを解決済みにする",
+  "cmd.reopenPin": "ピンを未解決に戻す",
   "cmd.deletePin": "ピンを削除",
   "cmd.deleteLabel": "ラベルを削除（ピンも一緒に）",
   "cmd.clearSession": "セッションを終了（すべてのピンを破棄）",
