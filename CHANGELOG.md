@@ -108,3 +108,7 @@ First store release candidate.
 ## [1.3.1] - 2026-11-29
 
 - The .jam working folder now keeps itself out of git: a .gitignore that ignores everything inside .jam is placed there automatically (by the extension when it saves, and by the return Skill's script when it creates the folder), so pin sessions never show up in a project's git status or get committed by accident. An existing .gitignore is never overwritten, and deleting it is all it takes to track pins in git instead.
+
+## [1.4.0] - 2026-11-29
+
+- Pins can now be judged where they stand: a pin's hover in the editor carries "Mark resolved" and "Delete" actions, so reading an AI pin and deciding "fair point" or "you are worrying too much" completes on the editor itself — no trip to the Pins view, no context switch away from the code. The commands also accept a pin id directly, which is what the hover links use.
