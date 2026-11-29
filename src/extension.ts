@@ -155,10 +155,24 @@ async function readText(uri: vscode.Uri): Promise<string | null> {
   }
 }
 
+const JAM_GITIGNORE =
+  '# WhatAbout-Jam working files. Delete this file if you want to track your pins in git.\n*\n';
+
+/** Keep the .jam working folder out of the project's git status:
+ * drop a .gitignore inside it that ignores everything there. Written
+ * once; a user's own version is never overwritten. */
+async function ensureJamGitignore(): Promise<void> {
+  const uri = jamUri('.gitignore');
+  if (!uri) return;
+  if ((await readText(uri)) !== null) return;
+  await vscode.workspace.fs.writeFile(uri, Buffer.from(JAM_GITIGNORE, 'utf8'));
+}
+
 async function persist(): Promise<void> {
   const jsonUri = jamUri('pins.json');
   const sheetUri = jamUri('session.md');
   if (!jsonUri || !sheetUri) return;
+  await ensureJamGitignore();
   await vscode.workspace.fs.writeFile(
     jsonUri,
     Buffer.from(toPinsJson(session), 'utf8'),

@@ -146,6 +146,14 @@ function main() {
   }
 
   fs.mkdirSync(jamDir, { recursive: true });
+  // Keep the .jam working folder out of the project's git status.
+  const gitignorePath = path.join(jamDir, '.gitignore');
+  if (!fs.existsSync(gitignorePath)) {
+    fs.writeFileSync(
+      gitignorePath,
+      '# WhatAbout-Jam working files. Delete this file if you want to track your pins in git.\n*\n',
+    );
+  }
   const doc = {
     title: typeof session.title === 'string' ? session.title : 'Jam session',
     round,

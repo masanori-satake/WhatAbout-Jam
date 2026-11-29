@@ -104,3 +104,7 @@ First store release candidate.
 - Labels can now be created on their own in the Pin Composer: type a name and press Create (or Enter) and the label exists immediately, selected and ready — create several fresh labels first, then pin them all in one Add Pin. Until now a label only came into existence at the moment a pin was added, so attaching two new labels to one location meant two rounds of pinning (with a risk of duplicating the first label's pin).
 - Pin-less labels are listed in the WhatAbout: Pins view with a 0 count, so a label created by mistake can be deleted there with the existing Delete Label action.
 - Labels created during a session are protected from the automatic pruning of empty labels until they gain a pin; labels still pin-less at the next startup are tidied away then.
+
+## [1.3.1] - 2026-11-29
+
+- The .jam working folder now keeps itself out of git: a .gitignore that ignores everything inside .jam is placed there automatically (by the extension when it saves, and by the return Skill's script when it creates the folder), so pin sessions never show up in a project's git status or get committed by accident. An existing .gitignore is never overwritten, and deleting it is all it takes to track pins in git instead.
