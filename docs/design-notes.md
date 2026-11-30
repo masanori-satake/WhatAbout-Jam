@@ -107,3 +107,12 @@ decisions next to the code.
   the board belongs to the user, as with label ownership. When a
   return file applies finishes, the extension notifies the counts,
   so the AI's effect on the board is never silent.
+
+## The .jam folder
+
+- `.jam/` is the extension's workspace, not the agent's scratch
+  area. The return script's input (`return-input.json`) is the only
+  file an agent creates there, and it is transient: when the
+  extension consumes a return file, the input is deleted with it.
+  While no return exists the input stays, so a failed script run can
+  be fixed and retried.
