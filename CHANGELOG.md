@@ -129,3 +129,7 @@ First store release candidate.
 ## [1.7.1] - 2026-11-30
 
 - The return script's input file no longer lingers. The return Skill has the AI write its entries to `.jam/return-input.json`, but nothing removed that working file afterwards, so it accumulated in `.jam/` and made the folder look like the agent's scratch area. The extension now deletes the input together with the return file it consumes (a stale return's input goes too; pin deletion and session end sweep it as well), while an input whose script run failed stays in place so the AI can fix and rerun it. The return Skill now also states plainly that the input is the only file an agent creates under `.jam/`, and a transient one.
+
+## [1.7.2] - 2026-11-30
+
+- Fixed: labels the AI creates in a return did not appear in the Pin Composer. The return merges registered the labels in the session and refreshed the Pins tree, but never pushed the new label list to the composer — every other editing path did — so an AI-created label only showed up in the composer after a restart or an unrelated edit. Both return paths (JSON and sheet) now refresh the composer, and ending a session clears its label list too.

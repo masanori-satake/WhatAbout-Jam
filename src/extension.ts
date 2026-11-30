@@ -529,6 +529,7 @@ async function mergeParsedSheet(text: string): Promise<number> {
   tree.refresh();
   updateBadge();
   refreshDecorations();
+  composer?.setLabels(session.labels);
   return added;
 }
 
@@ -558,6 +559,7 @@ async function mergeReturnJson(text: string): Promise<ReturnMerge> {
   tree.refresh();
   updateBadge();
   refreshDecorations();
+  composer?.setLabels(session.labels);
   return { added, resolved: fin.resolved, deleted: fin.deleted };
 }
 
@@ -952,6 +954,7 @@ export async function activate(
     tree.refresh();
     updateBadge();
     refreshDecorations();
+    composer?.setLabels(session.labels);
   });
 
   // State-aware deploy shared by the Install and Update commands: no
