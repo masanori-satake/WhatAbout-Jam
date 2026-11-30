@@ -62,3 +62,42 @@ export function relocate(pin: Pin, fileText: string): Relocated | null {
   }
   return null;
 }
+
+/**
+ * Proposal fulfilment: has the pin's proposal been carried out in this
+ * file text? Called only when relocate() found nothing — the pinned
+ * text is gone, and the question is whether it went away *as proposed*
+ * (pin resolves itself) or some other way (pin is lost).
+ *
+ * The bar is mechanical certainty, never a guess:
+ * - delete: fulfilled only when no line of the anchor survives as a
+ *   whole line anywhere in the file. A partial deletion leaves lines
+ *   behind and does not count; a range containing a ubiquitous line
+ *   (e.g. "}") may never count — a conservative miss, by design.
+ * - replace: fulfilled only when the proposal text is found with the
+ *   anchor's before/after context intact around it. The proposal text
+ *   alone, without its context, could be an unrelated identical block.
+ */
+export function checkFulfilment(pin: Pin, fileText: string): boolean {
+  const proposal = pin.proposal;
+  if (!proposal || pin.anchor.text === '') return false;
+  const lines = fileText.split('\n');
+  if (proposal.kind === 'delete') {
+    const anchorLines = pin.anchor.text.split('\n');
+    return anchorLines.every((l) => !lines.includes(l));
+  }
+  const propLines = proposal.text.split('\n');
+  const count = propLines.length;
+  if (proposal.text === '' || count === 0) return false;
+  for (let i = 0; i + count <= lines.length; i++) {
+    if (rangeText(lines, i, count) !== proposal.text) continue;
+    const beforeOk =
+      pin.anchor.before === '' || (i > 0 && lines[i - 1] === pin.anchor.before);
+    const afterIdx = i + count;
+    const afterOk =
+      pin.anchor.after === '' ||
+      (afterIdx < lines.length && lines[afterIdx] === pin.anchor.after);
+    if (beforeOk && afterOk) return true;
+  }
+  return false;
+}

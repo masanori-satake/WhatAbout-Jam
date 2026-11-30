@@ -1,6 +1,6 @@
 # WhatAbout-Jam
 
-[![Version](https://img.shields.io/badge/version-v1.5.0-blue.svg)](package.json)
+[![Version](https://img.shields.io/badge/version-v1.6.0-blue.svg)](package.json)
 [![Visual Studio Marketplace](https://vsmarketplacebadges.dev/version/masanori-satake.whatabout-jam.svg?label=Marketplace&color=blue)](https://marketplace.visualstudio.com/items?itemName=masanori-satake.whatabout-jam)
 [![Open VSX](https://img.shields.io/open-vsx/v/masanori-satake/whatabout-jam?label=Open%20VSX)](https://open-vsx.org/extension/masanori-satake/whatabout-jam)
 [![GitHub release (latest by date)](https://img.shields.io/github/v/release/masanori-satake/WhatAbout-Jam)](https://github.com/masanori-satake/WhatAbout-Jam/releases)
@@ -18,7 +18,7 @@
 
 Explaining *where* you mean in words is surprisingly expensive: "the second check in the list built near the top of `ci_checks.py`, the one that runs the version script…" — and when the AI misunderstands, you pay again to correct it. Pointing is cheaper. You already think "what about here?" — WhatAbout-Jam makes that gesture work with an AI agent.
 
-Current version: **v1.5.0**
+Current version: **v1.6.0**
 
 ---
 
@@ -81,6 +81,7 @@ A few rules keep long exchanges readable:
 - **Rounds** — every pin records the round it was created in: your round-1 pins, the AI's round-1 answers, your round-2 follow-ups.
 - **Your labels are yours** — if the AI wants to answer under one of your labels, the return Skill moves its pins to a fresh label of its own and reports the remap.
 - **Resolving vs deleting** — *Resolve Pin* keeps a pin as a greyed record; *Delete Pin* removes it for good (and remembers the removal). Both are right in the pin's hover in the editor, so judging a pin never means leaving the code for the Pins view. Resolved too early? *Reopen Pin* in the Pins view puts it back.
+- **AI proposals resolve themselves** — an AI pin can carry a machine-readable proposal next to its note: *delete this range*, or *replace this range with the following code* (shown in the pin's hover). If you carry the proposal out — by hand, in your own editor — the extension notices and resolves the pin on its own, marked as "proposal fulfilled". The extension never edits your code; it only detects that the change happened, and only when it is mechanically certain (a partial deletion or a similar-but-different rewrite leaves the pin open).
 - **`.jam/` stays out of git** — the working folder keeps itself ignored (a `.gitignore` inside it ignores everything there), so pin sessions never appear in your project's git status. Delete that file if you would rather track your pins in git.
 
 ---
@@ -177,7 +178,7 @@ MIT — see [LICENSE](LICENSE).
 
 「どこ」の説明は、言葉にすると意外に高くつきます。「`ci_checks.py` の上の方で組み立てているチェック一覧の2番目、バージョンのスクリプトを回すやつ…」— しかも AI が取り違えれば、訂正にもう一度コストがかかります。指す方が安い。人はもともと「ここはどう？」と指しながら話しています。WhatAbout-Jam は、その身振りを AI エージェントとの間でも使えるようにします。
 
-Current version: **v1.5.0**
+Current version: **v1.6.0**
 
 ---
 
@@ -240,6 +241,7 @@ Visual Studio Marketplace または Open VSX からインストールしてく�
 - **ラウンド** — 各ピンは何回目の往復で生まれたかを記録します（あなたの1回目、AI の1回目の回答、あなたの2回目…）。
 - **あなたのラベルはあなたのもの** — AI があなたのラベルの下で答えようとすると、戻り Skill が AI 自身の新しいラベルへ移し、その旨を報告します。
 - **解決済みと削除の違い** — 「ピンを解決済みにする」は記録としてグレーで残し、「ピンを削除」は完全に消します（消したことも記録されます）。どちらもエディタ上のピンのホバーからその場で実行できるので、ピンの判定のために Pins ビューへ視線を移す必要はありません。早く閉じすぎたときは、Pins ビューの「ピンを未解決に戻す」で戻せます。
+- **AI の提案は、実施すると自動で解決になります** — AI のピンには、メモに加えて機械可読な「提案」を付けられます。「この範囲を削除」「この範囲を次のコードに置き換え」で、提案の内容はピンのホバーに表示されます。提案を（自分の手で、いつもどおり編集して）実施すると、拡張がそれを検知してピンが自動で解決になり、「提案どおり実施」と記録されます。拡張があなたのコードを書き換えることはありません。検知は機械的に確実な場合だけに限ります（一部だけの削除や、似ているけれど違う書き換えでは解決になりません）。
 - **`.jam/` は git に残りません** — 作業フォルダの中に、中身をすべて無視する `.gitignore` が自動で置かれるため、ピンのセッションがプロジェクトの git status に出ることはありません。あえて git で管理したい場合は、そのファイルを消してください。
 
 ---

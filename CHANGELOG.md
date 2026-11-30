@@ -116,3 +116,8 @@ First store release candidate.
 ## [1.5.0] - 2026-11-29
 
 - Resolving a pin is no longer one-way: a resolved pin can be reopened from the Pins view (Reopen Pin, inline and in the right-click menu), which puts it back on the editor as an open pin. Resolved pins now carry their own tree context, so they offer Reopen and Delete instead of Resolve.
+
+## [1.6.0] - 2026-11-30
+
+- AI pins can now carry a machine-readable **proposal** alongside the note: delete the pinned range, or replace it with given code. The return Skill attaches a proposal only when the suggested change is exactly the pinned range, and the pin's hover shows the proposal (including the replacement code) so it can be judged where it stands.
+- When you carry a proposal out — by hand, in your own editor — the extension detects it and resolves the pin on its own, recorded as "proposal fulfilled" in the Pins view. Detection is conservative by design: a delete counts only when no line of the pinned range survives, a replace only when the proposed code is found with its surrounding context intact; anything less certain leaves the pin open or lost, as before. The extension never edits your code — it only notices that the change happened. Until now, a pin whose suggestion you acted on ended as "lost", which misrepresented a finished pin as a missing one.

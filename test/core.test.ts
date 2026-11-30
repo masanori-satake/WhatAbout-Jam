@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { relocate } from '../src/anchor';
+import { checkFulfilment, relocate } from '../src/anchor';
 import { anchorFromLines, pruneLabels, type Session } from '../src/pins';
 import { parsePinsJson, sessionFromDocument, toPinsJson } from '../src/exchange';
 import {
@@ -219,4 +219,77 @@ test('pruneLabels keeps protected pin-less labels', () => {
     ['A', 'B'],
   );
   assert.equal(s.currentLabel, 'B');
+});
+
+test('JSON round trip keeps proposals and the fulfilled marker', () => {
+  const s = emptySession('t');
+  startLabel(s, '');
+  s.pins.push(
+    pin({ id: 'A1', proposal: { kind: 'delete' } }),
+    pin({
+      id: 'A2',
+      proposal: { kind: 'replace', text: 'B\nC' },
+      status: 'resolved',
+      resolvedBy: 'proposal',
+    }),
+  );
+  const parsed = parsePinsJson(toPinsJson(s));
+  assert.equal(parsed.unread.length, 0);
+  assert.deepEqual(parsed.pins[0].proposal, { kind: 'delete' });
+  assert.deepEqual(parsed.pins[1].proposal, {
+    kind: 'replace',
+    text: 'B\nC',
+  });
+  assert.equal(parsed.pins[1].resolvedBy, 'proposal');
+  assert.equal(parsed.pins[0].resolvedBy, undefined);
+});
+
+test('malformed proposals are dropped without sinking the pin', () => {
+  const doc = JSON.stringify({
+    title: 't',
+    round: 1,
+    labels: [{ id: 'A', name: '' }],
+    pins: [
+      { ...pin({ id: 'A1' }), proposal: { kind: 'move' } },
+      { ...pin({ id: 'A2' }), proposal: { kind: 'replace' } },
+      { ...pin({ id: 'A3' }), proposal: { kind: 'replace', text: '' } },
+      { ...pin({ id: 'A4' }), proposal: 'delete' },
+    ],
+  });
+  const parsed = parsePinsJson(doc);
+  assert.equal(parsed.pins.length, 4);
+  assert.ok(parsed.pins.every((p) => p.proposal === undefined));
+});
+
+test('delete proposal is fulfilled only when no anchor line survives', () => {
+  const p = pin({ proposal: { kind: 'delete' } });
+  // Anchor is "b\nc" between "a" and "d": both lines gone -> fulfilled.
+  assert.equal(checkFulfilment(p, 'a\nd'), true);
+  // One line survives -> a partial deletion, not fulfilment.
+  assert.equal(checkFulfilment(p, 'a\nb\nd'), false);
+  assert.equal(checkFulfilment(p, 'a\nc\nd'), false);
+  // A ubiquitous line never proves deletion.
+  const brace = pin({
+    anchor: { text: '}', before: 'x', after: 'y' },
+    proposal: { kind: 'delete' },
+  });
+  assert.equal(checkFulfilment(brace, 'x\n}\ny'), false);
+  // No proposal -> never fulfilled.
+  assert.equal(checkFulfilment(pin({}), 'a\nd'), false);
+});
+
+test('replace proposal needs the proposal text with its context', () => {
+  const p = pin({ proposal: { kind: 'replace', text: 'B' } });
+  // "a" above and "d" below the replacement -> fulfilled.
+  assert.equal(checkFulfilment(p, 'a\nB\nd'), true);
+  // Same text without the surrounding context -> not proven.
+  assert.equal(checkFulfilment(p, 'z\nB\nw'), false);
+  // Neighbour edited too -> context broken, conservatively unfulfilled.
+  assert.equal(checkFulfilment(p, 'a\nB\nD'), false);
+  // A pin covering the whole file has no context to check.
+  const whole = pin({
+    anchor: { text: 'b\nc', before: '', after: '' },
+    proposal: { kind: 'replace', text: 'B' },
+  });
+  assert.equal(checkFulfilment(whole, 'B'), true);
 });

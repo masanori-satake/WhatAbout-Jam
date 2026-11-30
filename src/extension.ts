@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { relocate } from './anchor';
+import { checkFulfilment, relocate } from './anchor';
 import { ComposerProvider } from './composer';
 import { t } from './i18n';
 import { anchorFromLines } from './pins';
@@ -261,6 +261,16 @@ async function relocateDocument(doc: vscode.TextDocument): Promise<void> {
         pin.status = 'open';
         changed = true;
       }
+    } else if (
+      pin.proposal &&
+      checkFulfilment(pin, doc.getText())
+    ) {
+      // The pinned text is gone *as proposed* — the pin's work is
+      // done, so it resolves itself instead of going lost. Detection
+      // only: the extension never applies a proposal.
+      pin.status = 'resolved';
+      pin.resolvedBy = 'proposal';
+      changed = true;
     } else if (pin.status !== 'lost') {
       pin.status = 'lost';
       changed = true;
@@ -332,6 +342,15 @@ function refreshDecorations(): void {
 
 ${escapeMarkdown(pin.note)}` : ''),
       );
+      // A proposal is the machine-readable half of the pin: show what
+      // the AI suggests, so the user can judge it on the spot. Carrying
+      // it out (by hand) resolves the pin automatically.
+      if (pin.proposal?.kind === 'delete') {
+        hover.appendMarkdown(`\n\n${t('hover.proposalDelete')}`);
+      } else if (pin.proposal?.kind === 'replace') {
+        hover.appendMarkdown(`\n\n${t('hover.proposalReplace')}`);
+        hover.appendCodeblock(pin.proposal.text);
+      }
       hover.isTrusted = {
         enabledCommands: ['whatabout.resolvePin', 'whatabout.deletePin'],
       };
@@ -457,7 +476,11 @@ class PinTreeProvider implements vscode.TreeDataProvider<TreeNode> {
     const item = new vscode.TreeItem(
       `${pin.id} ${pin.file}:${pin.startLine}` +
         (pin.status === 'lost' ? t('tree.lost') : '') +
-        (pin.status === 'resolved' ? t('tree.resolved') : ''),
+        (pin.status === 'resolved'
+          ? pin.resolvedBy === 'proposal'
+            ? t('tree.fulfilled')
+            : t('tree.resolved')
+          : ''),
       vscode.TreeItemCollapsibleState.None,
     );
     item.description =
@@ -837,6 +860,7 @@ export async function activate(
           : undefined;
     if (!pin) return;
     pin.status = 'resolved';
+    delete pin.resolvedBy;
     await persist();
     tree.refresh();
     updateBadge();
@@ -852,6 +876,7 @@ export async function activate(
           : undefined;
     if (!pin || pin.status !== 'resolved') return;
     pin.status = 'open';
+    delete pin.resolvedBy;
     await persist();
     tree.refresh();
     updateBadge();
