@@ -15,8 +15,19 @@ export interface Relocated {
   endLine: number; // 1-based
 }
 
-function rangeText(lines: string[], startIdx: number, count: number): string {
-  return lines.slice(startIdx, startIdx + count).join('\n');
+/** Element-wise window comparison. Lines come from splitting on
+ * '\n', so no line contains '\n' and window equality is exactly the
+ * equality of the joined texts — without building a joined string
+ * for every window position (this runs on the typing path). */
+function linesEqualAt(
+  lines: string[],
+  startIdx: number,
+  expected: string[],
+): boolean {
+  for (let k = 0; k < expected.length; k++) {
+    if (lines[startIdx + k] !== expected[k]) return false;
+  }
+  return true;
 }
 
 export function relocate(pin: Pin, fileText: string): Relocated | null {
@@ -27,7 +38,9 @@ export function relocate(pin: Pin, fileText: string): Relocated | null {
 
   const candidates: number[] = [];
   for (let i = 0; i + count <= lines.length; i++) {
-    if (rangeText(lines, i, count) === pin.anchor.text) candidates.push(i);
+    if (lines[i] === anchorLines[0] && linesEqualAt(lines, i, anchorLines)) {
+      candidates.push(i);
+    }
   }
 
   if (candidates.length > 0) {
@@ -83,14 +96,17 @@ export function checkFulfilment(pin: Pin, fileText: string): boolean {
   if (!proposal || pin.anchor.text === '') return false;
   const lines = fileText.split('\n');
   if (proposal.kind === 'delete') {
+    const lineSet = new Set(lines);
     const anchorLines = pin.anchor.text.split('\n');
-    return anchorLines.every((l) => !lines.includes(l));
+    return anchorLines.every((l) => !lineSet.has(l));
   }
   const propLines = proposal.text.split('\n');
   const count = propLines.length;
   if (proposal.text === '' || count === 0) return false;
   for (let i = 0; i + count <= lines.length; i++) {
-    if (rangeText(lines, i, count) !== proposal.text) continue;
+    if (lines[i] !== propLines[0] || !linesEqualAt(lines, i, propLines)) {
+      continue;
+    }
     const beforeOk =
       pin.anchor.before === '' || (i > 0 && lines[i - 1] === pin.anchor.before);
     const afterIdx = i + count;
