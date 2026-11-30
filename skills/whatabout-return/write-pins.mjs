@@ -2,9 +2,12 @@
 // WhatAbout return helper: validate pin entries and write .jam/return.json.
 //
 // Usage: node write-pins.mjs <entries.json>
-//   entries.json: an array of
+//   entries.json is either an array of pin entries:
 //     { "label": "C", "name": "topic name", "file": "src/a.ts",
 //       "startLine": 10, "endLine": 12, "note": "why this location" }
+//   or an object that also finishes pins you placed earlier:
+//     { "pins": [ ...entries as above... ],
+//       "resolve": ["C1"], "delete": ["C2"] }
 //   "label", "name" and "endLine" are optional. New labels get the next
 //   unused letter; ids are assigned without colliding with existing pins.
 //
@@ -14,9 +17,13 @@
 //   pin automatically. A malformed proposal is dropped (the pin is
 //   still written) and reported in the result's errors.
 //
+//   "resolve" / "delete" finish YOUR OWN pins (source "ai") after you
+//   completed the work the user asked for. The user's pins cannot be
+//   finished; unknown or already-resolved ids are reported as errors.
+//
 // The script fills each pin's anchor from the actual file, rejects entries
 // whose file or lines do not check out, and reports per-entry results as
-// JSON on stdout: { "written": <n>, "errors": ["..."] }.
+// JSON on stdout: { "written": <n>, "finished": {...}, "errors": ["..."] }.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
@@ -68,9 +75,18 @@ function main() {
     console.log(JSON.stringify({ written: 0, errors: ['usage: node write-pins.mjs <entries.json>'] }));
     process.exit(1);
   }
-  const entries = readJson(path.resolve(root, inputPath));
-  if (!Array.isArray(entries)) {
-    console.log(JSON.stringify({ written: 0, errors: ['input is not a JSON array'] }));
+  const input = readJson(path.resolve(root, inputPath));
+  let entries = [];
+  let wantResolve = [];
+  let wantDelete = [];
+  if (Array.isArray(input)) {
+    entries = input;
+  } else if (input && typeof input === 'object') {
+    entries = Array.isArray(input.pins) ? input.pins : [];
+    wantResolve = Array.isArray(input.resolve) ? input.resolve : [];
+    wantDelete = Array.isArray(input.delete) ? input.delete : [];
+  } else {
+    console.log(JSON.stringify({ written: 0, errors: ['input is not a JSON array or object'] }));
     process.exit(1);
   }
 
@@ -117,6 +133,65 @@ function main() {
   };
 
   const errors = [];
+
+  // Finish instructions: the AI may resolve or delete only its own
+  // pins. Validated here against the current session; the extension
+  // re-checks when it consumes the return file.
+  const pinById = new Map((session.pins ?? []).map((p) => [p.id, p]));
+  const okDelete = [];
+  for (const id of wantDelete) {
+    if (typeof id !== 'string' || !/^[A-Z]+\d+$/.test(id)) {
+      errors.push(`delete: not a pin id: ${String(id)}`);
+      continue;
+    }
+    const pin = pinById.get(id);
+    if (!pin) {
+      errors.push(`delete ${id}: pin not found`);
+      continue;
+    }
+    if (pin.source !== 'ai') {
+      errors.push(`delete ${id}: not an AI pin — the user's pins cannot be finished`);
+      continue;
+    }
+    if (!okDelete.includes(id)) okDelete.push(id);
+  }
+  const okResolve = [];
+  for (const id of wantResolve) {
+    if (typeof id !== 'string' || !/^[A-Z]+\d+$/.test(id)) {
+      errors.push(`resolve: not a pin id: ${String(id)}`);
+      continue;
+    }
+    if (okDelete.includes(id)) continue; // delete wins
+    const pin = pinById.get(id);
+    if (!pin) {
+      errors.push(`resolve ${id}: pin not found`);
+      continue;
+    }
+    if (pin.source !== 'ai') {
+      errors.push(`resolve ${id}: not an AI pin — the user's pins cannot be finished`);
+      continue;
+    }
+    if (pin.status === 'resolved') {
+      errors.push(`resolve ${id}: already resolved`);
+      continue;
+    }
+    if (!okResolve.includes(id)) okResolve.push(id);
+  }
+  // Merge with finishes an earlier invocation already queued in the
+  // return file (it is cumulative until the extension consumes it).
+  const finalDelete = [
+    ...new Set([
+      ...(Array.isArray(existing.delete) ? existing.delete : []),
+      ...okDelete,
+    ]),
+  ];
+  const finalResolve = [
+    ...new Set([
+      ...(Array.isArray(existing.resolve) ? existing.resolve : []),
+      ...okResolve,
+    ]),
+  ].filter((id) => !finalDelete.includes(id));
+
   let written = 0;
   for (const [i, e] of entries.entries()) {
     const where = `entries[${i}]`;
@@ -198,9 +273,18 @@ function main() {
     round,
     labels: [...labels.entries()].map(([id, name]) => ({ id, name })),
     pins: outPins,
+    ...(finalResolve.length ? { resolve: finalResolve } : {}),
+    ...(finalDelete.length ? { delete: finalDelete } : {}),
   };
   fs.writeFileSync(path.join(jamDir, 'return.json'), JSON.stringify(doc, null, 2));
-  console.log(JSON.stringify({ written, errors, remapped }));
+  console.log(
+    JSON.stringify({
+      written,
+      finished: { resolved: okResolve.length, deleted: okDelete.length },
+      errors,
+      remapped,
+    }),
+  );
 }
 
 main();

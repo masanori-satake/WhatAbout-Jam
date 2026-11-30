@@ -37,9 +37,11 @@ export interface Pin {
   /** Optional change proposal (AI pins, via the return path only). */
   proposal?: PinProposal;
   status: PinStatus;
-  /** Set when the pin resolved itself because its proposal was
-   * carried out; absent for pins the user resolved by hand. */
-  resolvedBy?: 'proposal';
+  /** How the pin was resolved without the user's own hand: 'proposal'
+   * when it resolved itself because its proposal was carried out, 'ai'
+   * when the AI reported the work done through the return path.
+   * Absent for pins the user resolved by hand. */
+  resolvedBy?: 'proposal' | 'ai';
   source: PinSource;
   /** Exchange round in which this pin was created (1-based). */
   round: number;
@@ -186,4 +188,59 @@ export function mergeAiPins(session: Session, incoming: Pin[]): number {
   }
   if (added > 0) session.round += 1;
   return added;
+}
+
+export interface AiFinishes {
+  /** Ids of AI pins the AI reports as done (resolve). */
+  resolve: string[];
+  /** Ids of AI pins the AI removes outright (delete). */
+  delete: string[];
+}
+
+export interface FinishResult {
+  resolved: number;
+  deleted: number;
+  /** Ids that were not applied (unknown, the user's pins, or a
+   * resolve request for an already-resolved pin). */
+  rejected: string[];
+}
+
+/**
+ * Apply the AI's finish instructions for its own pins. When the user
+ * asks the AI to fix a pinned spot and clean up after itself, the AI
+ * returns the pin id under `resolve` (kept as a record, stamped
+ * resolvedBy 'ai') or `delete` (removed, tombstoned like a manual
+ * delete). The user's pins are never touched — the board belongs to
+ * the user, the same rule as label ownership. Deleting wins when an
+ * id appears in both lists. Label pruning is the caller's job, as
+ * with mergeAiPins.
+ */
+export function applyAiFinishes(
+  session: Session,
+  finishes: AiFinishes,
+): FinishResult {
+  const result: FinishResult = { resolved: 0, deleted: 0, rejected: [] };
+  const deleteSet = new Set(finishes.delete);
+  for (const id of finishes.resolve) {
+    if (deleteSet.has(id)) continue; // deletion below covers it
+    const pin = session.pins.find((p) => p.id === id);
+    if (!pin || pin.source !== 'ai' || pin.status === 'resolved') {
+      result.rejected.push(id);
+      continue;
+    }
+    pin.status = 'resolved';
+    pin.resolvedBy = 'ai';
+    result.resolved++;
+  }
+  for (const id of finishes.delete) {
+    const idx = session.pins.findIndex((p) => p.id === id);
+    if (idx < 0 || session.pins[idx].source !== 'ai') {
+      result.rejected.push(id);
+      continue;
+    }
+    session.pins.splice(idx, 1);
+    if (!session.deletedIds.includes(id)) session.deletedIds.push(id);
+    result.deleted++;
+  }
+  return result;
 }

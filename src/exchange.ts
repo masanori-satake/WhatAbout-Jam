@@ -38,6 +38,10 @@ export interface ParseJsonResult {
   labels: Label[];
   pins: Pin[];
   deletedIds: string[];
+  /** Return files only: ids of AI pins the AI asks to resolve. */
+  resolveIds: string[];
+  /** Return files only: ids of AI pins the AI asks to delete. */
+  deleteIds: string[];
   /** Human-readable descriptions of entries that failed validation. */
   unread: string[];
 }
@@ -79,7 +83,9 @@ function validPin(raw: unknown): Pin | null {
     status: status === 'resolved' || status === 'lost' ? status : 'open',
     ...((raw as Record<string, unknown>).resolvedBy === 'proposal'
       ? { resolvedBy: 'proposal' as const }
-      : {}),
+      : (raw as Record<string, unknown>).resolvedBy === 'ai'
+        ? { resolvedBy: 'ai' as const }
+        : {}),
     source: source === 'ai' ? 'ai' : 'user',
     round: typeof round === 'number' && round >= 1 ? round : 1,
     seen: typeof seen === 'boolean' ? seen : source !== 'ai',
@@ -98,6 +104,8 @@ export function parsePinsJson(text: string): ParseJsonResult {
     labels: [],
     pins: [],
     deletedIds: [],
+    resolveIds: [],
+    deleteIds: [],
     unread: [],
   };
   let doc: unknown;
@@ -136,6 +144,23 @@ export function parsePinsJson(text: string): ParseJsonResult {
       if (pin) result.pins.push(pin);
       else result.unread.push(`pins[${i}] could not be parsed`);
     });
+  }
+  for (const [key, out] of [
+    ['resolve', result.resolveIds],
+    ['delete', result.deleteIds],
+  ] as const) {
+    const list = (doc as Record<string, unknown>)[key];
+    if (Array.isArray(list)) {
+      for (const raw of list) {
+        if (
+          typeof raw === 'string' &&
+          /^[A-Z]+\d+$/.test(raw) &&
+          !out.includes(raw)
+        ) {
+          out.push(raw);
+        }
+      }
+    }
   }
   return result;
 }

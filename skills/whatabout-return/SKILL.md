@@ -25,6 +25,13 @@ Do not hand-write the return JSON. Use the bundled script, which validates every
      - `{ "kind": "delete" }` — you advise removing the pinned range itself.
      - `{ "kind": "replace", "text": "..." }` — you advise replacing the whole pinned range; `text` is the complete replacement for that range (at most 100 lines).
      Attach a proposal only when the change is exactly the pinned range — never for pins that merely point, ask, or show an example. If the user carries the proposal out, the extension notices and resolves the pin on its own, so a fulfilled proposal needs no follow-up from you. A malformed proposal is dropped by the script (the pin is still written) and reported in its errors.
+   - **Finishing your pins (optional)**: when the user asks you to *do* the work a pin points at ("fix this and mark it resolved"), finish the pin after you complete the work. Make the input an object with `resolve` and/or `delete` lists of pin ids (the pin entries move under `pins`, which may be empty):
+
+     ```json
+     { "pins": [], "resolve": ["C1"], "delete": ["C2"] }
+     ```
+
+     Prefer `resolve` — the pin stays as a record, marked as resolved by the AI, and the user can reopen it if your judgement was wrong. Use `delete` only when the user asked for the pin to be removed, or agreed that no record is needed. You can only finish **your own pins** (pins you placed); the user's pins are theirs — the script rejects them with an error, as it does unknown or already-resolved ids. Only finish a pin when the work is actually done, never in advance.
 3. Run the script bundled with this skill — it sits next to this SKILL.md in the personal skill folder — from the workspace root (the script reads and writes `.jam/` relative to the current directory):
 
    ```bash
@@ -33,7 +40,7 @@ Do not hand-write the return JSON. Use the bundled script, which validates every
 
    If you loaded this skill from `~/.kiro/skills` instead, use that path: `node ~/.kiro/skills/whatabout-return/write-pins.mjs .jam/return-input.json`.
 
-   It prints `{ "written": n, "errors": [...] }`. If there are errors, fix those entries and run it again.
+   It prints `{ "written": n, "finished": { "resolved": n, "deleted": n }, "errors": [...] }`. If there are errors, fix those entries and run it again.
 4. In your reply text, briefly say that the locations are pinned.
 
 ## Language

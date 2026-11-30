@@ -91,3 +91,19 @@ decisions next to the code.
   misses (partial deletions, rewrites that also touch neighbouring
   lines, ranges containing ubiquitous lines) stay open or lost rather
   than resolving on a guess.
+
+## Finishing pins
+
+- The return input may carry finish instructions next to new pins:
+  `resolve` and `delete` lists of pin ids. The AI uses them after it
+  completes work the user asked it to do ("fix this and mark it
+  resolved"). Resolve is the default — the pin stays as a record,
+  stamped `resolvedBy: "ai"` and shown as "resolved by AI", and the
+  user can reopen it. Delete removes the pin through the same
+  tombstone path as a manual delete.
+- Only the AI's own pins (source `ai`) can be finished. The writer
+  script validates ids against the session and the extension
+  re-checks on intake; the user's pins are refused on both sides —
+  the board belongs to the user, as with label ownership. When a
+  return file applies finishes, the extension notifies the counts,
+  so the AI's effect on the board is never silent.

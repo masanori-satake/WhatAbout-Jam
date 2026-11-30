@@ -54,10 +54,15 @@ const STRINGS = {
     'WhatAbout: {0} pin(s) arrived from the AI',
   ],
   'notify.viewPin': ['ピンを見る', 'View Pin'],
+  'notify.aiFinished': [
+    'WhatAbout: AI がピンを片付けました（解決 {0} 件・削除 {1} 件）',
+    'WhatAbout: The AI finished its pins ({0} resolved, {1} deleted)',
+  ],
   'tree.unreadPin': ['読めなかったピン: {0}', 'Unreadable pin: {0}'],
   'tree.lost': ['（行方不明）', ' (lost)'],
   'tree.resolved': ['（解決済み）', ' (resolved)'],
   'tree.fulfilled': ['（提案どおり実施）', ' (proposal fulfilled)'],
+  'tree.aiResolved': ['（AIが解決）', ' (resolved by AI)'],
   'skills.updatedTo': [
     'WhatAbout: 同梱 Skills を {0} に更新しました',
     'WhatAbout: Bundled Skills updated to {0}',
