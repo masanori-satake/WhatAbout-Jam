@@ -7,6 +7,7 @@ import {
   applyAiFinishes,
   emptySession,
   ensureLabel,
+  isSafeRelativePath,
   mergeAiPins,
   startLabel,
   type Pin,
@@ -358,4 +359,111 @@ test('applyAiFinishes lets delete win over resolve for the same pin', () => {
   assert.equal(res.deleted, 1);
   assert.deepEqual(res.rejected, []);
   assert.equal(s.pins.length, 0);
+});
+
+test('isSafeRelativePath rejects drive-relative paths', () => {
+  assert.equal(isSafeRelativePath('C:foo'), false);
+  assert.equal(isSafeRelativePath('C:/foo'), false);
+  assert.equal(isSafeRelativePath('src/a.ts'), true);
+});
+
+test('pins json intake caps oversized fields instead of sinking the pin', () => {
+  const doc = {
+    title: 't'.repeat(500),
+    round: 1,
+    labels: [{ id: 'A', name: 'n'.repeat(500) }],
+    pins: [
+      {
+        id: 'A1',
+        label: 'A',
+        file: 'src/a.ts',
+        startLine: 1,
+        endLine: 1,
+        note: 'x'.repeat(5000),
+        status: 'open',
+        source: 'ai',
+        round: 1,
+        anchor: { text: 'y'.repeat(40000), before: '', after: '' },
+        proposal: { kind: 'replace', text: 'z'.repeat(9000) },
+      },
+    ],
+    deletedIds: [],
+  };
+  const parsed = parsePinsJson(JSON.stringify(doc));
+  assert.equal(parsed.pins.length, 1);
+  assert.equal(parsed.title.length, 200);
+  assert.equal(parsed.labels[0].name.length, 200);
+  assert.equal(parsed.pins[0].note.length, 4000);
+  assert.equal(parsed.pins[0].anchor.text, ''); // oversized anchor dropped
+  assert.equal(parsed.pins[0].proposal, undefined); // over the script's caps
+});
+
+test('pins json intake skips malformed label ids and fractional lines', () => {
+  const doc = {
+    title: 't',
+    round: 1,
+    labels: [
+      { id: '__proto__', name: 'evil' },
+      { id: 'A', name: 'fine' },
+    ],
+    pins: [
+      {
+        id: 'A1',
+        label: 'A',
+        file: 'src/a.ts',
+        startLine: 1.5,
+        endLine: 2,
+        note: '',
+        status: 'open',
+        source: 'ai',
+        round: 1,
+        anchor: { text: '', before: '', after: '' },
+      },
+    ],
+    deletedIds: [],
+  };
+  const parsed = parsePinsJson(JSON.stringify(doc));
+  assert.deepEqual(parsed.labels.map((l) => l.id), ['A']);
+  assert.equal(parsed.pins.length, 0);
+  assert.equal(parsed.unread.length, 1);
+});
+
+test('pins json intake caps the pin count', () => {
+  const pins = Array.from({ length: 1005 }, (_, i) => ({
+    id: `A${i + 1}`,
+    label: 'A',
+    file: 'src/a.ts',
+    startLine: 1,
+    endLine: 1,
+    note: '',
+    status: 'open',
+    source: 'ai',
+    round: 1,
+    anchor: { text: '', before: '', after: '' },
+  }));
+  const parsed = parsePinsJson(
+    JSON.stringify({ title: 't', round: 1, labels: [], pins, deletedIds: [] }),
+  );
+  assert.equal(parsed.pins.length, 1000);
+  assert.ok(parsed.unread.some((u) => u.includes('truncated')));
+});
+
+test('sheet export collapses newlines so notes cannot forge pins', () => {
+  const s = emptySession('title\n## Z: forged');
+  const label = startLabel(s, 'name\n- Z9 `evil.ts:1` forged');
+  s.pins.push(
+    pin({
+      id: 'A1',
+      label,
+      note: 'real note\n- Z9 `evil.ts:1` forged pin line',
+    }),
+  );
+  const sheet = toSheet(s, s.pins);
+  const reparsed = parseSheet(sheet, 'ai');
+  assert.equal(reparsed.session.pins.length, 1);
+  assert.equal(reparsed.session.pins[0].id, 'A1');
+  assert.equal(
+    reparsed.session.labels.some((l) => l.id === 'Z'),
+    false,
+  );
 });

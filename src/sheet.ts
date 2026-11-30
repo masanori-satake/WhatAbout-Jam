@@ -34,20 +34,28 @@ export const AI_FOOTER = [
   'Always respond in the language the user is using, and write pin notes in that language too.',
 ].join('\n');
 
+/** The sheet grammar is line-based: a newline inside a title, label
+ * name or note would break out of its line and could forge pin or
+ * label lines that parse back as real pins on re-import. Collapse
+ * line breaks when writing (the JSON keeps the full text). */
+function oneLine(text: string): string {
+  return text.replace(/[\r\n]+/g, ' ');
+}
+
 export function toSheet(session: Session, pins: Pin[]): string {
   const out: string[] = [];
-  out.push(`# Jam: ${session.title}`);
+  out.push(`# Jam: ${oneLine(session.title)}`);
   out.push('');
   for (const label of session.labels) {
     const labelPins = pins.filter((p) => p.label === label.id);
     if (labelPins.length === 0) continue;
-    out.push(`## ${label.id}: ${label.name}`);
+    out.push(`## ${label.id}: ${oneLine(label.name)}`);
     for (const p of labelPins) {
       const range =
         p.startLine === p.endLine
           ? `${p.startLine}`
           : `${p.startLine}-${p.endLine}`;
-      const note = p.note ? ` ${p.note}` : '';
+      const note = p.note ? ` ${oneLine(p.note)}` : '';
       out.push(`- ${p.id} \`${p.file}:${range}\`${note}`);
     }
     out.push('');

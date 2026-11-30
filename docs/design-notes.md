@@ -124,3 +124,19 @@ decisions next to the code.
   merges (JSON and sheet) and session end originally missed it, so
   labels the AI created only appeared in the composer after a
   restart or an unrelated edit.
+
+## Safety limits
+
+- Intake is capped and validated on the extension side too (the
+  script's caps alone are bypassable by a hand-written return
+  file): pin/label counts, note/name/title lengths, anchor size,
+  and the proposal limits all apply in the JSON parser. Oversized
+  text is truncated or dropped, never sunk with its pin.
+- Files are read whole only up to 10 MB — the exchange files and
+  pinned sources alike, in the extension and in the return script.
+- The Markdown sheet is line-based, so titles, label names and
+  notes are written with line breaks collapsed; a note can never
+  forge a pin line on re-import. The JSON keeps the full text.
+- Skill manifests never steer reads or deletions outside their
+  deployment: relative paths with traversal segments are ignored,
+  and the manifest shape itself is validated before use.

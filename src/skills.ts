@@ -50,10 +50,29 @@ async function readManifest(
 ): Promise<Manifest | null> {
   try {
     const bytes = await vscode.workspace.fs.readFile(manifestUri(skillsRoot));
-    return JSON.parse(Buffer.from(bytes).toString('utf8')) as Manifest;
+    const parsed = JSON.parse(Buffer.from(bytes).toString('utf8')) as unknown;
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    const m = parsed as Record<string, unknown>;
+    if (typeof m.version !== 'string') return null;
+    if (typeof m.files !== 'object' || m.files === null) return null;
+    for (const v of Object.values(m.files)) {
+      if (typeof v !== 'string') return null;
+    }
+    return { version: m.version, files: m.files as Record<string, string> };
   } catch {
     return null;
   }
+}
+
+/** Manifest file lists are data, not truth: a manifest planted in a
+ * cloned workspace (legacy format) or in a skills folder could name
+ * paths outside the deployment. Only plain relative paths with no
+ * traversal segments are ever read or deleted. */
+function isSafeSkillRel(rel: string): boolean {
+  if (!rel || rel.includes('\\') || rel.startsWith('/')) return false;
+  return rel
+    .split('/')
+    .every((seg) => seg !== '' && seg !== '.' && seg !== '..');
 }
 
 async function listBundled(
@@ -128,6 +147,10 @@ export async function checkSkills(
     anyManifest = true;
     if (manifest.version !== bundledVersion) needsDeploy = true;
     for (const [rel, expected] of Object.entries(manifest.files)) {
+      if (!isSafeSkillRel(rel)) {
+        modified = true;
+        break;
+      }
       try {
         const bytes = await vscode.workspace.fs.readFile(
           vscode.Uri.joinPath(root, ...rel.split('/')),
@@ -176,6 +199,7 @@ export async function removeSkills(
         ),
       );
       for (const rel of rels) {
+        if (!isSafeSkillRel(rel)) continue;
         const uri = vscode.Uri.joinPath(root, ...rel.split('/'));
         let content: string;
         try {
@@ -236,6 +260,7 @@ export async function checkLegacyWorkspaceSkills(
     return 'none';
   }
   for (const [rel, expected] of Object.entries(manifest.files)) {
+    if (!isSafeSkillRel(rel)) return 'modified';
     try {
       const bytes = await vscode.workspace.fs.readFile(
         vscode.Uri.joinPath(wsRoot, ...rel.split('/')),
@@ -264,6 +289,7 @@ export async function removeLegacyWorkspaceSkills(
     return;
   }
   for (const rel of Object.keys(manifest.files)) {
+    if (!isSafeSkillRel(rel)) continue;
     try {
       await vscode.workspace.fs.delete(
         vscode.Uri.joinPath(wsRoot, ...rel.split('/')),

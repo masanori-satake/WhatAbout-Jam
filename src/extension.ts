@@ -8,6 +8,7 @@ import {
   applyAiFinishes,
   emptySession,
   ensureLabel,
+  isSafeRelativePath,
   mergeAiPins,
   nextPinId,
   pruneLabels,
@@ -53,6 +54,27 @@ interface SelectionSnapshot {
 }
 let lastSnapshot: SelectionSnapshot | null = null;
 
+/** Selection events fire on every cursor move; splitting the whole
+ * document each time just to slice out the anchor range is wasteful
+ * in large files. Cache the split lines per (uri, version): cursor
+ * moves within an unedited document reuse them. */
+let snapshotLines: { uri: string; version: number; lines: string[] } | null =
+  null;
+
+function documentLines(doc: vscode.TextDocument): string[] {
+  const key = doc.uri.toString();
+  if (
+    snapshotLines &&
+    snapshotLines.uri === key &&
+    snapshotLines.version === doc.version
+  ) {
+    return snapshotLines.lines;
+  }
+  const lines = doc.getText().split('\n');
+  snapshotLines = { uri: key, version: doc.version, lines };
+  return lines;
+}
+
 function updateSnapshot(editor: vscode.TextEditor | undefined): void {
   if (!editor || editor.document.uri.scheme !== 'file') {
     lastSnapshot = null;
@@ -69,7 +91,7 @@ function updateSnapshot(editor: vscode.TextEditor | undefined): void {
   const sel = editor.selection;
   const startLine = sel.start.line + 1;
   const endLine = sel.end.line + 1;
-  const lines = doc.getText().split('\n');
+  const lines = documentLines(doc);
   lastSnapshot = {
     file: rel,
     startLine,
@@ -88,7 +110,11 @@ async function addPinFromComposer(
 ): Promise<string | null> {
   if (!wsRoot()) return t('composer.needWorkspace');
   if (!lastSnapshot) return t('composer.noSelection');
-  const targets = [...labelIds];
+  // Only labels that exist in the session: a pin under an unknown
+  // label would be an orphan the tree never lists.
+  const targets = [...new Set(labelIds)].filter((id) =>
+    session.labels.some((l) => l.id === id),
+  );
   if (newLabelName) {
     const id = startLabel(session, newLabelName);
     protectedLabels.add(id);
@@ -147,12 +173,33 @@ function jamUri(...parts: string[]): vscode.Uri | undefined {
   return root ? vscode.Uri.joinPath(root, '.jam', ...parts) : undefined;
 }
 
-async function readText(uri: vscode.Uri): Promise<string | null> {
+/** Files the extension reads whole: the .jam exchange files and the
+ * pinned source files (for anchors). None of them is ever
+ * legitimately huge; refuse oversize reads instead of loading an
+ * unbounded file into memory because a pin or a return file named
+ * it. */
+const MAX_READ_BYTES = 10 * 1024 * 1024;
+
+async function readText(
+  uri: vscode.Uri,
+  maxBytes = MAX_READ_BYTES,
+): Promise<string | null> {
   try {
+    const stat = await vscode.workspace.fs.stat(uri);
+    if (stat.size > maxBytes) return null;
     const bytes = await vscode.workspace.fs.readFile(uri);
     return Buffer.from(bytes).toString('utf8');
   } catch {
     return null;
+  }
+}
+
+/** Whether the file exists but is too large for readText. */
+async function isOversize(uri: vscode.Uri): Promise<boolean> {
+  try {
+    return (await vscode.workspace.fs.stat(uri)).size > MAX_READ_BYTES;
+  } catch {
+    return false;
   }
 }
 
@@ -207,8 +254,46 @@ async function restore(): Promise<void> {
   if (!text) return;
   try {
     const state = JSON.parse(text) as StoredState;
-    if (state.session && Array.isArray(state.session.pins)) {
-      session = { ...state.session, round: typeof state.session.round === 'number' ? state.session.round : 1 };
+    const s = state.session;
+    if (
+      s &&
+      Array.isArray(s.pins) &&
+      Array.isArray(s.labels) &&
+      Array.isArray(s.deletedIds)
+    ) {
+      // The legacy file predates the validating JSON parser; take
+      // only pins that pass the same checks, so a corrupt or edited
+      // file cannot smuggle in shapes the rest of the code does not
+      // expect (non-array labels alone would break rendering).
+      const pins = s.pins.filter(
+        (p): p is Pin =>
+          typeof p === 'object' &&
+          p !== null &&
+          typeof (p as Pin).id === 'string' &&
+          /^[A-Z]+\d+$/.test((p as Pin).id) &&
+          typeof (p as Pin).file === 'string' &&
+          isSafeRelativePath((p as Pin).file),
+      );
+      session = {
+        title: typeof s.title === 'string' ? s.title : 'Jam session',
+        labels: s.labels.filter(
+          (l): l is { id: string; name: string } =>
+            typeof l === 'object' &&
+            l !== null &&
+            typeof (l as { id: unknown }).id === 'string' &&
+            /^[A-Z]+$/.test((l as { id: string }).id),
+        ),
+        pins,
+        currentLabel: '',
+        round:
+          typeof s.round === 'number' && Number.isInteger(s.round) && s.round >= 1
+            ? s.round
+            : 1,
+        deletedIds: s.deletedIds.filter(
+          (id): id is string =>
+            typeof id === 'string' && /^[A-Z]+\d+$/.test(id),
+        ),
+      };
       for (const pin of session.pins) {
         if (typeof pin.round !== 'number') pin.round = 1;
         if (typeof pin.seen !== 'boolean') pin.seen = pin.source !== 'ai';
@@ -227,6 +312,9 @@ async function hydratePin(pin: Pin): Promise<void> {
   const uri = vscode.Uri.joinPath(root, ...pin.file.split('/'));
   const text = await readText(uri);
   if (text === null) {
+    // A file too large to read whole is not "lost": keep the pin at
+    // its recorded lines, just without an anchor to relocate by.
+    if (await isOversize(uri)) return;
     pin.status = 'lost';
     return;
   }
@@ -242,16 +330,31 @@ async function hydratePin(pin: Pin): Promise<void> {
   };
 }
 
-/** Re-run anchor relocation for every open pin in the given document. */
-async function relocateDocument(doc: vscode.TextDocument): Promise<void> {
+/** Re-run anchor relocation for every open pin in the given document.
+ * Runs on every edit, so it stays lean: the document text is taken
+ * once for all pins, and an edit to a file no pin points at costs
+ * nothing (decorations are model-tracked and need no refresh then).
+ * `refreshIfIdle` keeps the open-document path refreshing as before. */
+async function relocateDocument(
+  doc: vscode.TextDocument,
+  refreshIfIdle = true,
+): Promise<void> {
   const root = wsRoot();
   if (!root) return;
   const rel = vscode.workspace.asRelativePath(doc.uri, false);
+  const relevant = session.pins.some(
+    (p) => p.file === rel && p.status !== 'resolved',
+  );
+  if (!relevant) {
+    if (refreshIfIdle) refreshDecorations();
+    return;
+  }
+  const text = doc.getText();
   let changed = false;
   for (const pin of session.pins) {
     if (pin.file !== rel || pin.status === 'resolved') continue;
     if (!pin.anchor.text) continue;
-    const found = relocate(pin, doc.getText());
+    const found = relocate(pin, text);
     if (found) {
       if (found.startLine !== pin.startLine || found.endLine !== pin.endLine) {
         pin.startLine = found.startLine;
@@ -262,10 +365,7 @@ async function relocateDocument(doc: vscode.TextDocument): Promise<void> {
         pin.status = 'open';
         changed = true;
       }
-    } else if (
-      pin.proposal &&
-      checkFulfilment(pin, doc.getText())
-    ) {
+    } else if (pin.proposal && checkFulfilment(pin, text)) {
       // The pinned text is gone *as proposed* — the pin's work is
       // done, so it resolves itself instead of going lost. Detection
       // only: the extension never applies a proposal.
@@ -323,9 +423,11 @@ function decorationFor(label: string): vscode.TextEditorDecorationType {
 function refreshDecorations(): void {
   for (const editor of vscode.window.visibleTextEditors) {
     const rel = vscode.workspace.asRelativePath(editor.document.uri, false);
+    const filePins = session.pins.filter(
+      (p) => p.file === rel && p.status === 'open',
+    );
     const byLabel = new Map<string, vscode.DecorationOptions[]>();
-    for (const pin of session.pins) {
-      if (pin.file !== rel || pin.status !== 'open') continue;
+    for (const pin of filePins) {
       const range = new vscode.Range(
         pin.startLine - 1,
         0,
@@ -350,7 +452,17 @@ ${escapeMarkdown(pin.note)}` : ''),
         hover.appendMarkdown(`\n\n${t('hover.proposalDelete')}`);
       } else if (pin.proposal?.kind === 'replace') {
         hover.appendMarkdown(`\n\n${t('hover.proposalReplace')}`);
-        hover.appendCodeblock(pin.proposal.text);
+        // Not appendCodeblock: its fixed ``` fence lets proposal
+        // text containing ``` break out and inject raw Markdown
+        // (links, remote images) into the hover — the same hole
+        // escapeMarkdown closes for notes. Use a fence longer than
+        // any backtick run in the text.
+        const longest = Math.max(
+          0,
+          ...[...pin.proposal.text.matchAll(/`+/g)].map((m) => m[0].length),
+        );
+        const fence = '`'.repeat(Math.max(3, longest + 1));
+        hover.appendMarkdown(`\n\n${fence}\n${pin.proposal.text}\n${fence}`);
       }
       hover.isTrusted = {
         enabledCommands: ['whatabout.resolvePin', 'whatabout.deletePin'],
@@ -379,11 +491,11 @@ ${escapeMarkdown(pin.note)}` : ''),
     }
     // End-of-line chips: every label pinned on a line, as text. Unlike
     // gutter icons (one per line), these stack, so an AI pin on a line
-    // that already carries a user pin stays visible.
+    // that already carries a user pin stays visible. (Built in the
+    // same pass over this file's pins as the highlights above.)
     if (eolDecorationType) {
       const byLine = new Map<number, Pin[]>();
-      for (const pin of session.pins) {
-        if (pin.file !== rel || pin.status !== 'open') continue;
+      for (const pin of filePins) {
         const list = byLine.get(pin.startLine) ?? [];
         list.push(pin);
         byLine.set(pin.startLine, list);
@@ -1020,7 +1132,7 @@ export async function activate(
   context.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor(() => refreshDecorations()),
     vscode.workspace.onDidChangeTextDocument((e) => {
-      void relocateDocument(e.document);
+      void relocateDocument(e.document, false);
     }),
     vscode.workspace.onDidOpenTextDocument((doc) => {
       void relocateDocument(doc);

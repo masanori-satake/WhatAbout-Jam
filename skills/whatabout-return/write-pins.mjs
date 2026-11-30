@@ -38,6 +38,15 @@ function readJson(file) {
   }
 }
 
+// Nothing in this exchange is ever legitimately huge; refuse oversize
+// reads instead of loading an unbounded file into memory.
+const MAX_BYTES = 10 * 1024 * 1024;
+
+function readTextCapped(file) {
+  if (fs.statSync(file).size > MAX_BYTES) return null;
+  return fs.readFileSync(file, 'utf8');
+}
+
 // A proposal is a snippet for one pinned range, not a file dump.
 const PROPOSAL_MAX_LINES = 100;
 const PROPOSAL_MAX_CHARS = 8192;
@@ -75,7 +84,22 @@ function main() {
     console.log(JSON.stringify({ written: 0, errors: ['usage: node write-pins.mjs <entries.json>'] }));
     process.exit(1);
   }
-  const input = readJson(path.resolve(root, inputPath));
+  let inputRaw;
+  try {
+    inputRaw = readTextCapped(path.resolve(root, inputPath));
+  } catch {
+    inputRaw = null;
+  }
+  if (inputRaw === null) {
+    console.log(JSON.stringify({ written: 0, errors: ['input file is missing or too large'] }));
+    process.exit(1);
+  }
+  let input;
+  try {
+    input = JSON.parse(inputRaw);
+  } catch {
+    input = null;
+  }
   let entries = [];
   let wantResolve = [];
   let wantDelete = [];
@@ -91,16 +115,20 @@ function main() {
   }
 
   const session = readJson(path.join(jamDir, 'pins.json')) ?? {};
+  const sessionPins = Array.isArray(session.pins) ? session.pins : [];
+  const sessionLabels = Array.isArray(session.labels) ? session.labels : [];
   const round = typeof session.round === 'number' ? session.round : 1;
   const labels = new Map();
-  for (const l of session.labels ?? []) labels.set(l.id, l.name ?? '');
-  const usedIds = new Set((session.pins ?? []).map((p) => p.id));
+  for (const l of sessionLabels) {
+    if (l && typeof l.id === 'string') labels.set(l.id, l.name ?? '');
+  }
+  const usedIds = new Set(sessionPins.map((p) => p.id));
   // Label ownership: a label belongs to whoever pinned under it first.
   // Labels holding user pins are closed to the AI — entries that ask for
   // one are remapped to a fresh label so the user's grouping is never
   // polluted by AI pins.
   const userLabels = new Set(
-    (session.pins ?? []).filter((p) => p.source !== 'ai').map((p) => p.label),
+    sessionPins.filter((p) => p.source !== 'ai').map((p) => p.label),
   );
   const remapped = [];
   const remapTargets = new Map();
@@ -137,7 +165,7 @@ function main() {
   // Finish instructions: the AI may resolve or delete only its own
   // pins. Validated here against the current session; the extension
   // re-checks when it consumes the return file.
-  const pinById = new Map((session.pins ?? []).map((p) => [p.id, p]));
+  const pinById = new Map(sessionPins.map((p) => [p.id, p]));
   const okDelete = [];
   for (const id of wantDelete) {
     if (typeof id !== 'string' || !/^[A-Z]+\d+$/.test(id)) {
@@ -206,14 +234,22 @@ function main() {
     }
     let text;
     try {
-      text = fs.readFileSync(abs, 'utf8');
+      text = readTextCapped(abs);
     } catch {
       errors.push(`${where}: file not found: ${e.file}`);
+      continue;
+    }
+    if (text === null) {
+      errors.push(`${where}: file too large to pin into: ${e.file}`);
       continue;
     }
     const lines = text.split('\n');
     const start = e.startLine;
     const end = typeof e.endLine === 'number' ? e.endLine : start;
+    if (!Number.isInteger(start) || !Number.isInteger(end)) {
+      errors.push(`${where}: lines must be integers: ${start}-${end}`);
+      continue;
+    }
     if (start < 1 || end < start || end > lines.length) {
       errors.push(`${where}: lines ${start}-${end} out of range (file has ${lines.length} lines)`);
       continue;

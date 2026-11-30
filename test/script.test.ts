@@ -243,3 +243,37 @@ test('script validates finish instructions against the session', () => {
   assert.deepEqual(doc2.delete, ['D1']);
   assert.equal(doc2.resolve, undefined);
 });
+
+test('script rejects fractional line numbers', () => {
+  const dir = fixture();
+  fs.writeFileSync(
+    path.join(dir, 'entries.json'),
+    JSON.stringify([{ file: 'a.ts', startLine: 1.5 }]),
+  );
+  const out = execFileSync('node', [SCRIPT, 'entries.json'], {
+    cwd: dir,
+    encoding: 'utf8',
+  });
+  const res = JSON.parse(out) as { written: number; errors: string[] };
+  assert.equal(res.written, 0);
+  assert.ok(res.errors.some((e) => e.includes('integers')));
+});
+
+test('script survives a malformed pins.json', () => {
+  const dir = fixture();
+  fs.writeFileSync(
+    path.join(dir, '.jam', 'pins.json'),
+    JSON.stringify({ title: 't', round: 1, labels: 'nope', pins: 42 }),
+  );
+  fs.writeFileSync(
+    path.join(dir, 'entries.json'),
+    JSON.stringify([{ file: 'a.ts', startLine: 2 }]),
+  );
+  const out = execFileSync('node', [SCRIPT, 'entries.json'], {
+    cwd: dir,
+    encoding: 'utf8',
+  });
+  const res = JSON.parse(out) as { written: number; errors: string[] };
+  assert.equal(res.written, 1);
+  assert.deepEqual(res.errors, []);
+});

@@ -113,7 +113,7 @@ export function pruneLabels(
 export function isSafeRelativePath(file: string): boolean {
   if (!file || file.trim() === '') return false;
   if (file.startsWith('/') || file.startsWith('\\')) return false;
-  if (/^[A-Za-z]:[\\/]/.test(file)) return false;
+  if (/^[A-Za-z]:/.test(file)) return false; // drive absolute or relative
   return !file.split(/[\\/]/).some((seg) => seg === '..');
 }
 
@@ -176,9 +176,10 @@ export function startLabel(session: Session, name = ''): string {
  */
 export function mergeAiPins(session: Session, incoming: Pin[]): number {
   let added = 0;
+  const tombstoned = new Set(session.deletedIds);
   for (const pin of incoming) {
     if (session.pins.some((p) => p.id === pin.id)) continue;
-    if (session.deletedIds.includes(pin.id)) continue;
+    if (tombstoned.has(pin.id)) continue;
     ensureLabel(session, pin.label);
     pin.source = 'ai';
     pin.round = session.round;
