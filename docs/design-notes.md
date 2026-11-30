@@ -116,3 +116,11 @@ decisions next to the code.
   extension consumes a return file, the input is deleted with it.
   While no return exists the input stays, so a failed script run can
   be fixed and retried.
+
+## Composer label sync
+
+- Every path that changes the session's labels must push the new
+  list to the composer (`composer.setLabels`). The return-intake
+  merges (JSON and sheet) and session end originally missed it, so
+  labels the AI created only appeared in the composer after a
+  restart or an unrelated edit.
