@@ -5,6 +5,7 @@ import { t } from './i18n';
 import { anchorFromLines } from './pins';
 import { parsePinsJson, sessionFromDocument, toPinsJson } from './exchange';
 import {
+  applyAiFinishes,
   emptySession,
   ensureLabel,
   mergeAiPins,
@@ -479,7 +480,9 @@ class PinTreeProvider implements vscode.TreeDataProvider<TreeNode> {
         (pin.status === 'resolved'
           ? pin.resolvedBy === 'proposal'
             ? t('tree.fulfilled')
-            : t('tree.resolved')
+            : pin.resolvedBy === 'ai'
+              ? t('tree.aiResolved')
+              : t('tree.resolved')
           : ''),
       vscode.TreeItemCollapsibleState.None,
     );
@@ -529,7 +532,13 @@ async function mergeParsedSheet(text: string): Promise<number> {
   return added;
 }
 
-async function mergeReturnJson(text: string): Promise<number> {
+interface ReturnMerge {
+  added: number;
+  resolved: number;
+  deleted: number;
+}
+
+async function mergeReturnJson(text: string): Promise<ReturnMerge> {
   const doc = parsePinsJson(text);
   unreadLines = doc.unread;
   for (const label of doc.labels) ensureLabel(session, label.id, label.name);
@@ -537,12 +546,19 @@ async function mergeReturnJson(text: string): Promise<number> {
     if (!pin.anchor.text) await hydratePin(pin);
   }
   const added = mergeAiPins(session, doc.pins);
+  // The AI may also finish its own pins (the user asked it to fix a
+  // pinned spot and clean up). applyAiFinishes refuses the user's
+  // pins, so a crafted return file cannot close the user's board.
+  const fin = applyAiFinishes(session, {
+    resolve: doc.resolveIds,
+    delete: doc.deleteIds,
+  });
   pruneLabels(session, protectedLabels);
   await persist();
   tree.refresh();
   updateBadge();
   refreshDecorations();
-  return added;
+  return { added, resolved: fin.resolved, deleted: fin.deleted };
 }
 
 function tombstone(ids: string[]): void {
@@ -624,9 +640,16 @@ async function watchReturnFile(
       return; // Not (yet) valid JSON; leave the file alone.
     }
     if (!parsed || typeof parsed !== 'object') return;
-    const added = await mergeReturnJson(text);
+    const merged = await mergeReturnJson(text);
     await consume(uri);
-    if (!silent) await notifyAiPins(added);
+    if (!silent) {
+      await notifyAiPins(merged.added);
+      if (merged.resolved > 0 || merged.deleted > 0) {
+        void vscode.window.showInformationMessage(
+          t('notify.aiFinished', merged.resolved, merged.deleted),
+        );
+      }
+    }
   };
   jsonWatcher.onDidCreate((uri) => void handleJson(uri));
   jsonWatcher.onDidChange((uri) => void handleJson(uri));

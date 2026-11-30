@@ -4,6 +4,7 @@ import { checkFulfilment, relocate } from '../src/anchor';
 import { anchorFromLines, pruneLabels, type Session } from '../src/pins';
 import { parsePinsJson, sessionFromDocument, toPinsJson } from '../src/exchange';
 import {
+  applyAiFinishes,
   emptySession,
   ensureLabel,
   mergeAiPins,
@@ -292,4 +293,69 @@ test('replace proposal needs the proposal text with its context', () => {
     proposal: { kind: 'replace', text: 'B' },
   });
   assert.equal(checkFulfilment(whole, 'B'), true);
+});
+
+test('JSON round trip keeps the AI-resolved marker', () => {
+  const s = emptySession('t');
+  startLabel(s, '');
+  s.pins.push(pin({ id: 'A1', status: 'resolved', resolvedBy: 'ai' }));
+  const parsed = parsePinsJson(toPinsJson(s));
+  assert.equal(parsed.pins[0].resolvedBy, 'ai');
+  assert.equal(parsed.pins[0].status, 'resolved');
+});
+
+test('parsePinsJson extracts finish instructions from a return file', () => {
+  const doc = JSON.stringify({
+    title: 't',
+    round: 1,
+    labels: [],
+    pins: [],
+    resolve: ['A1', 'A1', 'bogus', 42],
+    delete: ['B2'],
+  });
+  const parsed = parsePinsJson(doc);
+  assert.deepEqual(parsed.resolveIds, ['A1']);
+  assert.deepEqual(parsed.deleteIds, ['B2']);
+});
+
+test('applyAiFinishes resolves and deletes only AI pins', () => {
+  const s = emptySession('t');
+  ensureLabel(s, 'A');
+  ensureLabel(s, 'B');
+  s.pins.push(
+    pin({ id: 'A1', source: 'ai', seen: false }),
+    pin({ id: 'A2', source: 'ai', seen: false, status: 'lost' }),
+    pin({ id: 'A3', source: 'ai', seen: false, status: 'resolved' }),
+    pin({ id: 'B1', label: 'B', source: 'user' }),
+  );
+  const res = applyAiFinishes(s, {
+    resolve: ['A1', 'A2', 'A3', 'B1', 'Z9'],
+    delete: ['A3'],
+  });
+  assert.equal(res.resolved, 2);
+  assert.equal(res.deleted, 1);
+  // A3's resolve is superseded by its delete (not a rejection); the
+  // user's pin B1 and the unknown Z9 are refused.
+  assert.deepEqual(res.rejected, ['B1', 'Z9']);
+  const a1 = s.pins.find((p) => p.id === 'A1');
+  assert.equal(a1?.status, 'resolved');
+  assert.equal(a1?.resolvedBy, 'ai');
+  const a2 = s.pins.find((p) => p.id === 'A2');
+  assert.equal(a2?.status, 'resolved');
+  // The resolved AI pin A3 was deleted outright and tombstoned.
+  assert.equal(s.pins.some((p) => p.id === 'A3'), false);
+  assert.deepEqual(s.deletedIds, ['A3']);
+  // The user's pin is untouched.
+  assert.equal(s.pins.find((p) => p.id === 'B1')?.status, 'open');
+});
+
+test('applyAiFinishes lets delete win over resolve for the same pin', () => {
+  const s = emptySession('t');
+  ensureLabel(s, 'C');
+  s.pins.push(pin({ id: 'C1', label: 'C', source: 'ai', seen: false }));
+  const res = applyAiFinishes(s, { resolve: ['C1'], delete: ['C1'] });
+  assert.equal(res.resolved, 0);
+  assert.equal(res.deleted, 1);
+  assert.deepEqual(res.rejected, []);
+  assert.equal(s.pins.length, 0);
 });

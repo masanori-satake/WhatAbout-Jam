@@ -167,3 +167,79 @@ test('script rejects entries that escape the workspace', () => {
   assert.equal(summary.written, 0);
   assert.equal(summary.errors.length, 2);
 });
+
+test('script validates finish instructions against the session', () => {
+  const dir = fixture();
+  const pins = {
+    title: 't',
+    round: 1,
+    labels: [
+      { id: 'C', name: 'user topic' },
+      { id: 'D', name: 'ai topic' },
+    ],
+    pins: [
+      {
+        id: 'C1', label: 'C', file: 'a.ts', startLine: 2, endLine: 2,
+        note: 'user pin', status: 'open', source: 'user', round: 1,
+        anchor: { text: 'two', before: 'one', after: 'three' },
+      },
+      {
+        id: 'D1', label: 'D', file: 'a.ts', startLine: 3, endLine: 3,
+        note: 'ai pin', status: 'open', source: 'ai', round: 1,
+        anchor: { text: 'three', before: 'two', after: 'four' },
+      },
+      {
+        id: 'D2', label: 'D', file: 'a.ts', startLine: 4, endLine: 4,
+        note: 'ai pin done', status: 'resolved', source: 'ai', round: 1,
+        anchor: { text: 'four', before: 'three', after: 'five' },
+      },
+    ],
+  };
+  fs.writeFileSync(
+    path.join(dir, '.jam', 'pins.json'),
+    JSON.stringify(pins, null, 2),
+  );
+  const input = {
+    pins: [],
+    resolve: ['D1', 'C1', 'D2', 'Z9'],
+    delete: ['C1'],
+  };
+  fs.writeFileSync(path.join(dir, 'fin.json'), JSON.stringify(input));
+  const out = execFileSync('node', [SCRIPT, 'fin.json'], {
+    cwd: dir,
+    encoding: 'utf8',
+  });
+  const summary = JSON.parse(out) as {
+    finished: { resolved: number; deleted: number };
+    errors: string[];
+  };
+  assert.deepEqual(summary.finished, { resolved: 1, deleted: 0 });
+  // C1 (user pin, twice), D2 (already resolved), Z9 (unknown).
+  assert.equal(summary.errors.length, 4);
+  assert.ok(summary.errors.every((e) => /C1|D2|Z9/.test(e)));
+
+  const doc = JSON.parse(
+    fs.readFileSync(path.join(dir, '.jam', 'return.json'), 'utf8'),
+  ) as { resolve?: string[]; delete?: string[] };
+  assert.deepEqual(doc.resolve, ['D1']);
+  assert.equal(doc.delete, undefined);
+
+  // A later delete of the same pin supersedes the queued resolve.
+  fs.writeFileSync(
+    path.join(dir, 'fin2.json'),
+    JSON.stringify({ pins: [], delete: ['D1'] }),
+  );
+  const out2 = execFileSync('node', [SCRIPT, 'fin2.json'], {
+    cwd: dir,
+    encoding: 'utf8',
+  });
+  const summary2 = JSON.parse(out2) as {
+    finished: { resolved: number; deleted: number };
+  };
+  assert.deepEqual(summary2.finished, { resolved: 0, deleted: 1 });
+  const doc2 = JSON.parse(
+    fs.readFileSync(path.join(dir, '.jam', 'return.json'), 'utf8'),
+  ) as { resolve?: string[]; delete?: string[] };
+  assert.deepEqual(doc2.delete, ['D1']);
+  assert.equal(doc2.resolve, undefined);
+});
