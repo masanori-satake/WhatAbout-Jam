@@ -10,7 +10,7 @@ If your reply refers to specific locations (files and lines), write them back as
 Do not hand-write the return JSON. Use the bundled script, which validates every entry against the real files and fills in anchors:
 
 1. Collect the locations your reply refers to. For each, note the file, the line range, and a short message saying **what the location means** (for example "redundant — safe to remove", "the sample to imitate", "needs your decision"). The note is how the user understands why you pointed there, so make it count.
-2. Write them to a temporary JSON file, e.g. `.jam/return-input.json`:
+2. Write them to a temporary JSON file, e.g. `.jam/return-input.json`. This input file is the **only** file you ever create under `.jam/` — the folder is the extension's workspace, not a scratch area: never put notes, drafts, or any other working files there. The input itself is transient: once the extension picks up the return it deletes the input too, so nothing of yours should need to survive in `.jam/`.
 
    ```json
    [

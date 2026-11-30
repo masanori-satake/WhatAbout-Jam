@@ -571,7 +571,7 @@ function tombstone(ids: string[]): void {
  * the user deletes pins or ends the session, so a stale return file does
  * not survive to the next start. */
 async function consumeReturnFiles(): Promise<void> {
-  for (const name of ['return.json', 'return.md']) {
+  for (const name of ['return.json', 'return.md', 'return-input.json']) {
     const uri = jamUri(name);
     if (!uri) continue;
     try {
@@ -611,6 +611,14 @@ async function watchReturnFile(
       // Already gone or locked; the next merge dedupes by id anyway.
     }
   };
+  // The script's input file is a working file, not a deliverable: once
+  // a return has been picked up (or judged stale), the input has
+  // served its purpose and goes with it. While no return exists, the
+  // input stays — the AI may still be fixing it after a failed run.
+  const consumeReturnInput = async (): Promise<void> => {
+    const uri = jamUri('return-input.json');
+    if (uri) await consume(uri);
+  };
 
   const pattern = new vscode.RelativePattern(root, '.jam/return.md');
   const watcher = vscode.workspace.createFileSystemWatcher(pattern);
@@ -642,6 +650,7 @@ async function watchReturnFile(
     if (!parsed || typeof parsed !== 'object') return;
     const merged = await mergeReturnJson(text);
     await consume(uri);
+    await consumeReturnInput();
     if (!silent) {
       await notifyAiPins(merged.added);
       if (merged.resolved > 0 || merged.deleted > 0) {
@@ -682,8 +691,10 @@ async function watchReturnFile(
   };
   const existingJson = jamUri('return.json');
   if (existingJson) {
-    if (await isStale(existingJson)) await consume(existingJson);
-    else await handleJson(existingJson, true);
+    if (await isStale(existingJson)) {
+      await consume(existingJson);
+      await consumeReturnInput();
+    } else await handleJson(existingJson, true);
   }
   const existingMd = jamUri('return.md');
   if (existingMd) {
