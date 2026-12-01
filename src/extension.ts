@@ -243,9 +243,7 @@ function foldDiskPins(text: string): boolean {
     return false; // Not a board state (yet) — a torn write, most likely.
   }
   const merged = mergeDiskSession(session, sessionFromDocument(doc));
-  if (merged.added === 0 && merged.removed === 0 && merged.remapped === 0) {
-    return false;
-  }
+  if (!merged.changed) return false;
   pruneLabels(session, protectedLabels);
   refreshBoardViews();
   return true;
@@ -254,10 +252,15 @@ function foldDiskPins(text: string): boolean {
 let persistQueue: Promise<void> = Promise.resolve();
 
 async function persist(): Promise<void> {
-  // Serialize: persistNow re-reads the file, and two overlapping
-  // read-fold-write cycles must not interleave.
-  persistQueue = persistQueue.then(() => persistNow()).catch(() => {});
-  return persistQueue;
+  // Serialize within this host: persistNow re-reads the file, and two
+  // overlapping read-fold-write cycles must not interleave. The caller
+  // gets the real promise — a failed save must surface, or callers
+  // would consume return files whose pins were never written. Only
+  // the queue itself recovers silently, so one failure does not jam
+  // every later save.
+  const pending = persistQueue.then(() => persistNow());
+  persistQueue = pending.catch(() => {});
+  return pending;
 }
 
 async function persistNow(): Promise<void> {
@@ -266,19 +269,31 @@ async function persistNow(): Promise<void> {
   if (!jsonUri || !sheetUri) return;
   await ensureJamGitignore();
   // Fold the other instance's latest save in before writing, or this
-  // whole-file overwrite would silently erase its pins.
-  const diskText = await readText(jsonUri);
-  if (diskText && diskText !== lastPinsJsonText) {
-    foldDiskPins(diskText);
-    lastPinsJsonText = diskText;
-  }
-  const json = toPinsJson(session);
-  if (diskText !== null && json === diskText) {
+  // whole-file overwrite would silently erase its pins. The queue
+  // above serialises only this host, so verify after writing: if the
+  // file changed under us (the other instance saved in between), fold
+  // its state in and write again. A bounded number of rounds; the
+  // pins.json watcher keeps healing afterwards regardless.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const diskText = await readText(jsonUri);
+    if (diskText && diskText !== lastPinsJsonText) {
+      foldDiskPins(diskText);
+      lastPinsJsonText = diskText;
+    }
+    const json = toPinsJson(session);
+    if (diskText !== null && json === diskText) break;
+    await vscode.workspace.fs.writeFile(jsonUri, Buffer.from(json, 'utf8'));
     lastPinsJsonText = json;
-    return; // Disk already holds exactly this state.
+    const verify = await readText(jsonUri);
+    if (verify === json) break;
+    if (verify) {
+      foldDiskPins(verify);
+      lastPinsJsonText = verify;
+    }
   }
-  await vscode.workspace.fs.writeFile(jsonUri, Buffer.from(json, 'utf8'));
-  lastPinsJsonText = json;
+  // The sheet is derived state: rewrite it even when pins.json was
+  // already current, so a sheet left stale by an earlier partial
+  // failure repairs itself on the next save.
   await vscode.workspace.fs.writeFile(
     sheetUri,
     Buffer.from(toSheet(session, session.pins), 'utf8'),

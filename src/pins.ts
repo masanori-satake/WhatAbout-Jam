@@ -181,12 +181,18 @@ export function mergeAiPins(session: Session, incoming: Pin[]): number {
     if (tombstoned.has(pin.id)) continue;
     const clash = session.pins.find((p) => p.id === pin.id);
     if (clash) {
-      // Same id and the same pin (file + anchored text): a return
-      // dropped twice — dedupe as before. Same id but a DIFFERENT pin:
-      // the writer allocated from a snapshot that predates the existing
-      // pin (two agents returning at once). Keep both; the incoming
-      // pin takes a fresh id instead of being silently dropped.
-      if (clash.file === pin.file && clash.anchor.text === pin.anchor.text) {
+      // Same id and the same pin (file + anchor, neighbours included):
+      // a return dropped twice — dedupe as before. Same id but a
+      // DIFFERENT pin: the writer allocated from a snapshot that
+      // predates the existing pin (two agents returning at once).
+      // Keep both; the incoming pin takes a fresh id instead of being
+      // silently dropped.
+      if (
+        clash.file === pin.file &&
+        clash.anchor.text === pin.anchor.text &&
+        clash.anchor.before === pin.anchor.before &&
+        clash.anchor.after === pin.anchor.after
+      ) {
         continue;
       }
       pin.id = nextPinId(session, pin.label);
@@ -262,17 +268,32 @@ export interface DiskMergeResult {
   added: number;
   /** Local pins dropped because the other side deleted them. */
   removed: number;
-  /** Disk pins adopted under a fresh id: the id was already taken by a
-   * different local pin (both sides allocated it independently). */
+  /** Pins whose id changed so both sides of an id collision survive. */
   remapped: number;
+  /** True when anything at all changed, including state-only movement
+   * (a resolution, a seen flag, a label name, the round). */
+  changed: boolean;
 }
 
-/** Identity of a pin across instances: where it points. Two pins that
- * share an id but not an identity are different pins that happened to
- * be allocated the same id; two pins sharing both are one pin seen by
- * two instances. */
-function samePinIdentity(a: Pin, b: Pin): boolean {
-  return a.file === b.file && a.anchor.text === b.anchor.text;
+/** Identity of a pin across instances: where it points, exactly. The
+ * anchor (text plus its neighbouring lines) is fixed at creation and
+ * never rewritten for a pin already in the session, so two pins that
+ * share an identity are one pin seen by two instances, and two pins
+ * that share only an id are different pins that happened to be
+ * allocated the same id. Identical text at a different place in the
+ * file has different neighbours, hence a different identity. */
+function pinIdentityKey(p: Pin): string {
+  return [p.file, p.anchor.text, p.anchor.before, p.anchor.after].join('\n');
+}
+
+function sessionFingerprint(s: Session): string {
+  const pins = s.pins.map((p) => JSON.stringify(p)).sort();
+  return JSON.stringify({
+    pins,
+    labels: s.labels,
+    round: s.round,
+    deletedIds: [...s.deletedIds].sort(),
+  });
 }
 
 /**
@@ -282,63 +303,169 @@ function samePinIdentity(a: Pin, b: Pin): boolean {
  * whole-file overwrite, so without this fold the last instance to
  * save silently erases the other's pins.
  *
- * Rules: no pin is lost. Tombstones unite, and a deletion on either
- * side wins over a live copy on the other. For one pin seen by both
- * sides, resolution is progress and wins from either side, and `seen`
- * is monotonic. Position and anchor stay local — this instance
- * relocates against the document its user is looking at, and anchors
- * make both sides converge on the file's truth. A disk pin whose id
- * is taken by a *different* local pin is adopted under a fresh id
- * rather than conflated or dropped. Label names: a name from disk
- * fills an unnamed label; conflicting names stay local. The round
- * takes the maximum. Label pruning is the caller's job.
+ * Rules: no pin is lost, and no pin is duplicated. Pins are matched
+ * across instances by identity (file + anchor), not by id. Tombstones
+ * unite, and a deletion on either side wins over a live copy on the
+ * other. For one pin seen by both sides, resolution is progress and
+ * wins from either side, and `seen` is monotonic. Position stays
+ * local — this instance relocates against the document its user is
+ * looking at, and anchors make both sides converge on the file's
+ * truth.
+ *
+ * Ids are display labels, and both sides may have allocated the same
+ * id to different pins. Id assignment is therefore recomputed over
+ * the identity union with a deterministic rule (uncontested claims
+ * keep their id; contested ids go to the first identity in identity
+ * order, the rest fall back to their other claims or the smallest
+ * free id in their label), so two instances folding the same union
+ * land on the same assignment instead of remapping each other's pins
+ * again on every round trip. Label names: a name from disk fills an
+ * unnamed label; conflicting names stay local. The round takes the
+ * maximum. Label pruning is the caller's job.
  */
 export function mergeDiskSession(
   local: Session,
   disk: Session,
 ): DiskMergeResult {
-  const result: DiskMergeResult = { added: 0, removed: 0, remapped: 0 };
+  const result: DiskMergeResult = {
+    added: 0,
+    removed: 0,
+    remapped: 0,
+    changed: false,
+  };
+  const before = sessionFingerprint(local);
 
   for (const label of disk.labels) ensureLabel(local, label.id, label.name);
 
+  const tombstones = new Set([...local.deletedIds, ...disk.deletedIds]);
+  local.deletedIds = [...tombstones];
   const diskTombstones = new Set(disk.deletedIds);
+  const diskIdentities = new Set(disk.pins.map(pinIdentityKey));
+
+  // A pin the other side deleted is dropped — unless the disk session
+  // still holds the same pin (by identity) under another id, in which
+  // case it lives on and the union below sorts the id out.
   local.pins = local.pins.filter((p) => {
-    if (diskTombstones.has(p.id) && !disk.pins.some((d) => d.id === p.id)) {
+    if (diskTombstones.has(p.id) && !diskIdentities.has(pinIdentityKey(p))) {
       result.removed++;
       return false;
     }
     return true;
   });
-  const tombstones = new Set([...local.deletedIds, ...disk.deletedIds]);
-  local.deletedIds = [...tombstones];
 
-  for (const diskPin of disk.pins) {
-    const existing = local.pins.find((p) => p.id === diskPin.id);
-    if (existing) {
-      if (!samePinIdentity(existing, diskPin)) {
-        const adopted: Pin = {
-          ...diskPin,
-          id: nextPinId(local, diskPin.label),
-          anchor: { ...diskPin.anchor },
-        };
-        ensureLabel(local, adopted.label);
-        local.pins.push(adopted);
-        result.remapped++;
-      } else {
-        if (diskPin.status === 'resolved' && existing.status !== 'resolved') {
-          existing.status = 'resolved';
-          existing.resolvedBy = diskPin.resolvedBy;
-        }
-        if (diskPin.seen) existing.seen = true;
-      }
-      continue;
+  interface Side {
+    local?: Pin;
+    disk?: Pin;
+    claims: Set<string>;
+  }
+  const byIdentity = new Map<string, Side>();
+  const addSide = (pin: Pin, side: 'local' | 'disk'): void => {
+    const key = pinIdentityKey(pin);
+    let entry = byIdentity.get(key);
+    if (!entry) {
+      entry = { claims: new Set() };
+      byIdentity.set(key, entry);
     }
-    if (tombstones.has(diskPin.id)) continue;
-    ensureLabel(local, diskPin.label);
-    local.pins.push({ ...diskPin, anchor: { ...diskPin.anchor } });
-    result.added++;
+    entry[side] = pin;
+    entry.claims.add(pin.id);
+  };
+  for (const p of local.pins) addSide(p, 'local');
+  for (const p of disk.pins) {
+    // Deleted on this side and not held here: the disk copy is stale.
+    if (tombstones.has(p.id) && !byIdentity.has(pinIdentityKey(p))) continue;
+    addSide(p, 'disk');
   }
 
+  // Deterministic id assignment over the union.
+  const claimants = new Map<string, string[]>();
+  for (const [key, entry] of byIdentity) {
+    for (const id of entry.claims) {
+      const list = claimants.get(id) ?? [];
+      list.push(key);
+      claimants.set(id, list);
+    }
+  }
+  const assigned = new Map<string, string>();
+  const usedIds = new Set<string>();
+  const assign = (key: string, id: string): void => {
+    assigned.set(key, id);
+    usedIds.add(id);
+  };
+  // Uncontested claims keep their id.
+  for (const [key, entry] of byIdentity) {
+    if (entry.claims.size !== 1) continue;
+    const [id] = entry.claims;
+    if (claimants.get(id)?.length === 1) assign(key, id);
+  }
+  // A claim is safe once no other unassigned identity claims it.
+  let progressed = true;
+  while (progressed) {
+    progressed = false;
+    for (const key of [...byIdentity.keys()].sort()) {
+      if (assigned.has(key)) continue;
+      const entry = byIdentity.get(key)!;
+      const safe = [...entry.claims]
+        .filter((id) => !usedIds.has(id))
+        .filter((id) =>
+          (claimants.get(id) ?? []).every(
+            (other) => other === key || assigned.has(other),
+          ),
+        )
+        .sort();
+      if (safe.length > 0) {
+        assign(key, safe[0]);
+        progressed = true;
+      }
+    }
+  }
+  // Pure collisions with no spare claim: smallest free id in the
+  // label, identities in identity order.
+  const labelOf = (key: string): string => {
+    const entry = byIdentity.get(key)!;
+    return (entry.local ?? entry.disk)!.label;
+  };
+  for (const key of [...byIdentity.keys()].sort()) {
+    if (assigned.has(key)) continue;
+    const label = labelOf(key);
+    let n = 1;
+    while (usedIds.has(`${label}${n}`)) n++;
+    assign(key, `${label}${n}`);
+  }
+
+  // Materialise: local pins keep their order and their position;
+  // disk-only pins follow in disk order.
+  const mergedPins: Pin[] = [];
+  const emitted = new Set<string>();
+  const emit = (key: string): void => {
+    const entry = byIdentity.get(key)!;
+    const id = assigned.get(key)!;
+    let pin: Pin;
+    if (entry.local && entry.disk) {
+      pin = entry.local;
+      if (entry.disk.status === 'resolved' && pin.status !== 'resolved') {
+        pin.status = 'resolved';
+        pin.resolvedBy = entry.disk.resolvedBy;
+      }
+      if (entry.disk.seen) pin.seen = true;
+    } else if (entry.local) {
+      pin = entry.local;
+    } else {
+      pin = { ...entry.disk!, anchor: { ...entry.disk!.anchor } };
+      result.added++;
+    }
+    if (pin.id !== id) result.remapped++;
+    pin.id = id;
+    mergedPins.push(pin);
+    emitted.add(key);
+  };
+  for (const p of local.pins) emit(pinIdentityKey(p));
+  for (const p of disk.pins) {
+    const key = pinIdentityKey(p);
+    if (!emitted.has(key) && byIdentity.has(key)) emit(key);
+  }
+  local.pins = mergedPins;
+
   local.round = Math.max(local.round, disk.round);
+  result.changed = sessionFingerprint(local) !== before;
   return result;
 }
