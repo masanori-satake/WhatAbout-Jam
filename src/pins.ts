@@ -178,8 +178,19 @@ export function mergeAiPins(session: Session, incoming: Pin[]): number {
   let added = 0;
   const tombstoned = new Set(session.deletedIds);
   for (const pin of incoming) {
-    if (session.pins.some((p) => p.id === pin.id)) continue;
     if (tombstoned.has(pin.id)) continue;
+    const clash = session.pins.find((p) => p.id === pin.id);
+    if (clash) {
+      // Same id and the same pin (file + anchored text): a return
+      // dropped twice — dedupe as before. Same id but a DIFFERENT pin:
+      // the writer allocated from a snapshot that predates the existing
+      // pin (two agents returning at once). Keep both; the incoming
+      // pin takes a fresh id instead of being silently dropped.
+      if (clash.file === pin.file && clash.anchor.text === pin.anchor.text) {
+        continue;
+      }
+      pin.id = nextPinId(session, pin.label);
+    }
     ensureLabel(session, pin.label);
     pin.source = 'ai';
     pin.round = session.round;

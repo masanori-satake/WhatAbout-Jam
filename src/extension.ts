@@ -740,12 +740,25 @@ function tombstone(ids: string[]): void {
  * the user deletes pins or ends the session, so a stale return file does
  * not survive to the next start. */
 async function consumeReturnFiles(): Promise<void> {
-  for (const name of ['return.json', 'return.md', 'return-input.json']) {
+  for (const name of ['return.md']) {
     const uri = jamUri(name);
     if (!uri) continue;
     try {
       await vscode.workspace.fs.delete(uri, {
         recursive: false,
+        useTrash: false,
+      });
+    } catch {
+      // Absent or locked; tombstones and the stale check still protect.
+    }
+  }
+  // Pending per-writer returns go with the session too; the script
+  // recreates the folder on its next run.
+  const returnsUri = jamUri('returns');
+  if (returnsUri) {
+    try {
+      await vscode.workspace.fs.delete(returnsUri, {
+        recursive: true,
         useTrash: false,
       });
     } catch {
@@ -780,14 +793,9 @@ async function watchReturnFile(
       // Already gone or locked; the next merge dedupes by id anyway.
     }
   };
-  // The script's input file is a working file, not a deliverable: once
-  // a return has been picked up (or judged stale), the input has
-  // served its purpose and goes with it. While no return exists, the
-  // input stays — the AI may still be fixing it after a failed run.
-  const consumeReturnInput = async (): Promise<void> => {
-    const uri = jamUri('return-input.json');
-    if (uri) await consume(uri);
-  };
+  // The script's input file is the script's own working file: a clean
+  // run deletes it, a failed run leaves it for the AI to fix and
+  // re-run. The extension never touches it.
 
   const pattern = new vscode.RelativePattern(root, '.jam/return.md');
   const watcher = vscode.workspace.createFileSystemWatcher(pattern);
@@ -802,7 +810,10 @@ async function watchReturnFile(
   watcher.onDidChange((uri) => void handle(uri));
   context.subscriptions.push(watcher);
 
-  const jsonPattern = new vscode.RelativePattern(root, '.jam/return.json');
+  // Returns land as one file per writer invocation under
+  // .jam/returns/ — two agents returning at the same time must not
+  // overwrite each other on a single fixed-name file.
+  const jsonPattern = new vscode.RelativePattern(root, '.jam/returns/*.json');
   const jsonWatcher = vscode.workspace.createFileSystemWatcher(jsonPattern);
   const handleJson = async (
     uri: vscode.Uri,
@@ -819,7 +830,6 @@ async function watchReturnFile(
     if (!parsed || typeof parsed !== 'object') return;
     const merged = await mergeReturnJson(text);
     await consume(uri);
-    await consumeReturnInput();
     if (!silent) {
       await notifyAiPins(merged.added);
       if (merged.resolved > 0 || merged.deleted > 0) {
@@ -880,12 +890,37 @@ async function watchReturnFile(
       return false;
     }
   };
-  const existingJson = jamUri('return.json');
-  if (existingJson) {
-    if (await isStale(existingJson)) {
-      await consume(existingJson);
-      await consumeReturnInput();
-    } else await handleJson(existingJson, true);
+  const returnsUri = jamUri('returns');
+  if (returnsUri) {
+    let entries: [string, vscode.FileType][] = [];
+    try {
+      entries = await vscode.workspace.fs.readDirectory(returnsUri);
+    } catch {
+      entries = []; // No returns folder yet.
+    }
+    const pending = entries
+      .filter(
+        ([name, type]) =>
+          type === vscode.FileType.File && name.endsWith('.json'),
+      )
+      .map(([name]) => vscode.Uri.joinPath(returnsUri, name));
+    const withMtime = await Promise.all(
+      pending.map(async (uri) => {
+        let mtime = 0;
+        try {
+          mtime = (await vscode.workspace.fs.stat(uri)).mtime;
+        } catch {
+          // Keep 0; the file is processed as fresh below.
+        }
+        return { uri, mtime };
+      }),
+    );
+    // Oldest first, so finish instructions land in write order.
+    withMtime.sort((a, b) => a.mtime - b.mtime);
+    for (const { uri } of withMtime) {
+      if (await isStale(uri)) await consume(uri);
+      else await handleJson(uri, true);
+    }
   }
   const existingMd = jamUri('return.md');
   if (existingMd) {

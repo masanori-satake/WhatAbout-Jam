@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-// WhatAbout return helper: validate pin entries and write .jam/return.json.
+// WhatAbout return helper: validate pin entries and write a return file.
+// Each invocation writes its own file under .jam/returns/, so two agents
+// returning at the same time never overwrite each other; the extension
+// consumes every file there.
 //
 // Usage: node write-pins.mjs <entries.json>
 //   entries.json is either an array of pin entries:
@@ -133,16 +136,29 @@ function main() {
   const remapped = [];
   const remapTargets = new Map();
 
-  const deletedIds = new Set(
-    Array.isArray(session.deletedIds) ? session.deletedIds : [],
-  );
-  const existing = readJson(path.join(jamDir, 'return.json')) ?? {};
-  const outPins = (Array.isArray(existing.pins) ? existing.pins : []).filter(
-    (p) => !deletedIds.has(p.id),
-  );
-  for (const p of outPins) usedIds.add(p.id);
-  for (const l of existing.labels ?? []) {
-    if (!labels.has(l.id)) labels.set(l.id, l.name ?? '');
+  // Pending returns (written by earlier invocations, not yet consumed
+  // by the extension) already reserve their pin ids and labels. Scan
+  // them before allocating, so a second agent returning before the
+  // first return is consumed does not hand out the same ids. Truly
+  // simultaneous runs can still collide; the extension remaps on merge.
+  const returnsDir = path.join(jamDir, 'returns');
+  const outPins = [];
+  try {
+    for (const name of fs.readdirSync(returnsDir)) {
+      if (!name.endsWith('.json')) continue;
+      const pending = readJson(path.join(returnsDir, name));
+      if (!pending) continue;
+      for (const p of Array.isArray(pending.pins) ? pending.pins : []) {
+        if (p && typeof p.id === 'string') usedIds.add(p.id);
+      }
+      for (const l of Array.isArray(pending.labels) ? pending.labels : []) {
+        if (l && typeof l.id === 'string' && !labels.has(l.id)) {
+          labels.set(l.id, l.name ?? '');
+        }
+      }
+    }
+  } catch {
+    // No returns folder yet — nothing pending.
   }
 
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -205,20 +221,11 @@ function main() {
     }
     if (!okResolve.includes(id)) okResolve.push(id);
   }
-  // Merge with finishes an earlier invocation already queued in the
-  // return file (it is cumulative until the extension consumes it).
-  const finalDelete = [
-    ...new Set([
-      ...(Array.isArray(existing.delete) ? existing.delete : []),
-      ...okDelete,
-    ]),
-  ];
-  const finalResolve = [
-    ...new Set([
-      ...(Array.isArray(existing.resolve) ? existing.resolve : []),
-      ...okResolve,
-    ]),
-  ].filter((id) => !finalDelete.includes(id));
+  // Each return file carries only its own finishes. Across files the
+  // extension consumes them in write order, and a delete landing after
+  // a resolve still wins (the pin is gone either way, tombstoned).
+  const finalDelete = okDelete;
+  const finalResolve = okResolve.filter((id) => !finalDelete.includes(id));
 
   let written = 0;
   for (const [i, e] of entries.entries()) {
@@ -312,7 +319,23 @@ function main() {
     ...(finalResolve.length ? { resolve: finalResolve } : {}),
     ...(finalDelete.length ? { delete: finalDelete } : {}),
   };
-  fs.writeFileSync(path.join(jamDir, 'return.json'), JSON.stringify(doc, null, 2));
+  fs.mkdirSync(returnsDir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const fileName = `return-${stamp}-${process.pid}-${Math.random().toString(36).slice(2, 8)}.json`;
+  fs.writeFileSync(path.join(returnsDir, fileName), JSON.stringify(doc, null, 2));
+  // A clean run retires its input file. With errors the input stays, so
+  // the entries can be fixed and re-run. Only ever delete inside the
+  // workspace.
+  if (errors.length === 0) {
+    const inputAbs = path.resolve(root, inputPath);
+    if (inputAbs.startsWith(root + path.sep)) {
+      try {
+        fs.unlinkSync(inputAbs);
+      } catch {
+        // Already gone; nothing to retire.
+      }
+    }
+  }
   console.log(
     JSON.stringify({
       written,

@@ -49,6 +49,30 @@ function fixture(): string {
   return dir;
 }
 
+/** All return files the script dropped, oldest first. */
+function readReturns(dir: string): Record<string, unknown>[] {
+  const returnsDir = path.join(dir, '.jam', 'returns');
+  const names = fs
+    .readdirSync(returnsDir)
+    .filter((n) => n.endsWith('.json'))
+    .map((n) => ({ name: n, mtime: fs.statSync(path.join(returnsDir, n)).mtimeMs }))
+    .sort((a, b) => a.mtime - b.mtime || a.name.localeCompare(b.name));
+  return names.map(
+    (f) =>
+      JSON.parse(fs.readFileSync(path.join(returnsDir, f.name), 'utf8')) as Record<
+        string,
+        unknown
+      >,
+  );
+}
+
+/** The one return file of a single script run, typed by the caller. */
+function readSingleReturn<T>(dir: string): T {
+  const docs = readReturns(dir);
+  assert.equal(docs.length, 1);
+  return docs[0] as T;
+}
+
 test('script remaps AI pins away from a user-owned label', () => {
   const dir = fixture();
   const entries = [
@@ -73,12 +97,10 @@ test('script remaps AI pins away from a user-owned label', () => {
   assert.equal(summary.errors.length, 1);
   assert.deepEqual(summary.remapped, [{ from: 'C', to: 'D' }]);
 
-  const doc = JSON.parse(
-    fs.readFileSync(path.join(dir, '.jam', 'return.json'), 'utf8'),
-  ) as {
+  const doc = readSingleReturn<{
     labels: { id: string; name: string }[];
     pins: { id: string; label: string; source: string; anchor: { text: string } }[];
-  };
+  }>(dir);
   assert.equal(doc.pins.length, 2);
   assert.ok(doc.pins.every((p) => p.label === 'D'));
   assert.ok(doc.pins.every((p) => p.source === 'ai'));
@@ -92,9 +114,7 @@ test('script allows reusing an AI-owned label', () => {
   const first = [{ file: 'a.ts', startLine: 1, note: 'first batch' }];
   fs.writeFileSync(path.join(dir, 'e1.json'), JSON.stringify(first));
   execFileSync('node', [SCRIPT, 'e1.json'], { cwd: dir, encoding: 'utf8' });
-  const doc1 = JSON.parse(
-    fs.readFileSync(path.join(dir, '.jam', 'return.json'), 'utf8'),
-  ) as { pins: { label: string }[] };
+  const doc1 = readSingleReturn<{ pins: { label: string }[] }>(dir);
   const aiLabel = doc1.pins[0].label;
   const second = [
     { label: aiLabel, file: 'a.ts', startLine: 3, note: 'follow-up' },
@@ -134,11 +154,9 @@ test('script keeps valid proposals and drops malformed ones', () => {
   assert.equal(summary.errors.length, 2);
   assert.ok(summary.errors.every((e) => e.includes('proposal')));
 
-  const doc = JSON.parse(
-    fs.readFileSync(path.join(dir, '.jam', 'return.json'), 'utf8'),
-  ) as {
+  const doc = readSingleReturn<{
     pins: { note: string; proposal?: unknown }[];
-  };
+  }>(dir);
   const byNote = new Map(doc.pins.map((p) => [p.note, p]));
   assert.deepEqual(byNote.get('del')?.proposal, { kind: 'delete' });
   assert.deepEqual(byNote.get('rep')?.proposal, {
@@ -218,13 +236,12 @@ test('script validates finish instructions against the session', () => {
   assert.equal(summary.errors.length, 4);
   assert.ok(summary.errors.every((e) => /C1|D2|Z9/.test(e)));
 
-  const doc = JSON.parse(
-    fs.readFileSync(path.join(dir, '.jam', 'return.json'), 'utf8'),
-  ) as { resolve?: string[]; delete?: string[] };
+  const doc = readSingleReturn<{ resolve?: string[]; delete?: string[] }>(dir);
   assert.deepEqual(doc.resolve, ['D1']);
   assert.equal(doc.delete, undefined);
 
-  // A later delete of the same pin supersedes the queued resolve.
+  // A later delete of the same pin supersedes the earlier resolve:
+  // it lands in its own return file, consumed after the resolve's file.
   fs.writeFileSync(
     path.join(dir, 'fin2.json'),
     JSON.stringify({ pins: [], delete: ['D1'] }),
@@ -237,11 +254,10 @@ test('script validates finish instructions against the session', () => {
     finished: { resolved: number; deleted: number };
   };
   assert.deepEqual(summary2.finished, { resolved: 0, deleted: 1 });
-  const doc2 = JSON.parse(
-    fs.readFileSync(path.join(dir, '.jam', 'return.json'), 'utf8'),
-  ) as { resolve?: string[]; delete?: string[] };
-  assert.deepEqual(doc2.delete, ['D1']);
-  assert.equal(doc2.resolve, undefined);
+  const docs2 = readReturns(dir) as { resolve?: string[]; delete?: string[] }[];
+  assert.equal(docs2.length, 2);
+  assert.deepEqual(docs2[1].delete, ['D1']);
+  assert.equal(docs2[1].resolve, undefined);
 });
 
 test('script rejects fractional line numbers', () => {
@@ -276,4 +292,43 @@ test('script survives a malformed pins.json', () => {
   const res = JSON.parse(out) as { written: number; errors: string[] };
   assert.equal(res.written, 1);
   assert.deepEqual(res.errors, []);
+});
+
+test('script writes each run to its own file and reserves pending ids', () => {
+  const dir = fixture();
+  fs.writeFileSync(
+    path.join(dir, 'e1.json'),
+    JSON.stringify([{ file: 'a.ts', startLine: 1, note: 'first agent' }]),
+  );
+  execFileSync('node', [SCRIPT, 'e1.json'], { cwd: dir, encoding: 'utf8' });
+  // No consumption in between: the second run must not reuse the first
+  // run's ids, and must not overwrite its file.
+  fs.writeFileSync(
+    path.join(dir, 'e2.json'),
+    JSON.stringify([{ file: 'a.ts', startLine: 3, note: 'second agent' }]),
+  );
+  execFileSync('node', [SCRIPT, 'e2.json'], { cwd: dir, encoding: 'utf8' });
+  const docs = readReturns(dir) as { pins: { id: string }[] }[];
+  assert.equal(docs.length, 2);
+  const ids = docs.flatMap((d) => d.pins.map((p) => p.id));
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test('script deletes its input after a clean run, keeps it after errors', () => {
+  const dir = fixture();
+  const okPath = path.join(dir, 'ok.json');
+  fs.writeFileSync(
+    okPath,
+    JSON.stringify([{ file: 'a.ts', startLine: 1, note: 'clean' }]),
+  );
+  execFileSync('node', [SCRIPT, 'ok.json'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(fs.existsSync(okPath), false);
+
+  const badPath = path.join(dir, 'bad.json');
+  fs.writeFileSync(
+    badPath,
+    JSON.stringify([{ file: 'a.ts', startLine: 99, note: 'out of range' }]),
+  );
+  execFileSync('node', [SCRIPT, 'bad.json'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(fs.existsSync(badPath), true);
 });

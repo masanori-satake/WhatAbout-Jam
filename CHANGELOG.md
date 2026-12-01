@@ -8,11 +8,13 @@ All notable changes to WhatAbout-Jam are documented here.
 ### English
 
 - Two editors holding the same board no longer erase each other's pins. When VS Code and Kiro are both open on one workspace, each extension instance keeps its own session and used to overwrite pins.json whole — the last to save silently dropped the other's pins. Saving now folds the on-disk session in first (deletions win from either side, resolution and seen are progress and win, and a pin whose id was independently allocated by both sides is kept under a fresh id), and pins.json is watched so the other instance's saves are picked up live.
+- AI returns no longer share one file. The return script used to accumulate every return into a single `.jam/return.json`, so two agents returning at the same time could overwrite each other before the extension picked the file up — and because both allocated pin ids from the same snapshot, a colliding id was silently dropped on merge. Each run now writes its own file under `.jam/returns/`, the script reserves the ids of returns still waiting to be consumed, and if a collision still slips through, the merge keeps the incoming pin under a fresh id instead of dropping it. Return inputs are unique per run too, and the script deletes its input after a clean run.
 - This CHANGELOG was reformatted to match the other extensions in the series: every entry is now bilingual (English / 日本語) and the order is newest first.
 
 ### 日本語
 
 - 同じ盤面を2つのエディタで開いても、互いのピンが消えなくなった。VS Code と Kiro で同じワークスペースを開くと、拡張がそれぞれ別のセッションを持ち、pins.json を全体上書きしていたため、後から保存した側がもう一方のピンを静かに消していた。保存前にディスク側のセッションを畳み込むようにした（削除はどちらの側からでも勝ち、解決と既読は前進として勝ち、両側で独立に割り当てられた ID のピンは新しい ID を振って残す）。pins.json の変更も監視し、もう一方の保存をその場で取り込む。
+- AI の戻りが1つのファイルを共有しなくなった。従来、戻りスクリプトは全ての戻りを `.jam/return.json` 1ファイルに積み増していたため、2つのエージェントが同時に戻すと、拡張が取り込む前に上書きし合うことがあった。ピン ID も同じスナップショットから割り当てるため、衝突した ID のピンは取り込み時に静かに捨てられていた。各回の戻りは `.jam/returns/` に専用ファイルとして書かれるようになり、スクリプトは未消費の戻りが使った ID を予約する。それでも衝突がすり抜けた場合は、取り込み側が新しい ID を振ってピンを残す。戻りの入力ファイルも実行ごとに一意の名前にし、スクリプトが正常終了時にその入力を削除する。
 - 本 CHANGELOG を、シリーズの他の拡張と同じ形式に整形した。全項目を英語／日本語の併記とし、並び順を最新順に改めた。
 
 ## [1.7.3] - 2026-11-30

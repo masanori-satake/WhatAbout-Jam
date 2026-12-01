@@ -133,7 +133,7 @@ This extension has no settings. Everything happens in the two Explorer views, an
 | --- | --- |
 | `.jam/pins.json` | The canonical pin data (machine-readable). |
 | `.jam/session.md` | A human-readable sheet of the same pins, regenerated on every change. |
-| `.jam/return.json` | The AI's return drop; consumed (deleted) by the extension once merged. |
+| `.jam/returns/` | The AI's return drop — one file per return, so simultaneous returns never overwrite each other; each file is consumed (deleted) by the extension once merged. |
 | `~/.agents/skills/whatabout-send/` and `~/.kiro/skills/whatabout-send/` | The send Skill (bundled), deployed to your personal folders. |
 | `~/.agents/skills/whatabout-return/` and `~/.kiro/skills/whatabout-return/` | The return Skill and its validating writer script (bundled), deployed to your personal folders. |
 
@@ -294,7 +294,7 @@ Visual Studio Marketplace または Open VSX からインストールしてく�
 | --- | --- |
 | `.jam/pins.json` | ピンの正本データ（機械可読）。 |
 | `.jam/session.md` | 同じピンの人間向けシート。変更のたびに再生成されます。 |
-| `.jam/return.json` | AI からの戻り置き場。取り込み後に拡張機能が消費（削除）します。 |
+| `.jam/returns/` | AI からの戻り置き場。戻りごとに1ファイルなので、同時に戻しても上書きされません。各ファイルは取り込み後に拡張機能が消費（削除）します。 |
 | `~/.agents/skills/whatabout-send/` と `~/.kiro/skills/whatabout-send/` | 送信用 Skill（同梱）。個人領域に展開されます。 |
 | `~/.agents/skills/whatabout-return/` と `~/.kiro/skills/whatabout-return/` | 戻り用 Skill と、その検証付き書き込みスクリプト（同梱）。個人領域に展開されます。 |
 

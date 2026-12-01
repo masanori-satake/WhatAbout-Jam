@@ -550,3 +550,47 @@ test('mergeDiskSession: round takes the maximum', () => {
   mergeDiskSession(local, disk);
   assert.equal(local.round, 5);
 });
+
+test('mergeAiPins: a colliding id for a different pin is remapped, not dropped', () => {
+  const session = emptySession();
+  ensureLabel(session, 'A');
+  session.pins.push(pin({ id: 'A1', label: 'A' }));
+  const incoming = pin({
+    id: 'A1',
+    label: 'A',
+    file: 'src/other.ts',
+    anchor: { text: 'zzz', before: '', after: '' },
+    source: 'ai',
+  });
+  const added = mergeAiPins(session, [incoming]);
+  assert.equal(added, 1);
+  assert.deepEqual(
+    session.pins.map((p) => p.id).sort(),
+    ['A1', 'A2'],
+  );
+  assert.equal(session.pins.find((p) => p.id === 'A2')?.file, 'src/other.ts');
+});
+
+test('mergeAiPins: the same pin returned twice still dedupes', () => {
+  const session = emptySession();
+  ensureLabel(session, 'A');
+  const first = pin({ id: 'A1', label: 'A', source: 'ai' });
+  assert.equal(mergeAiPins(session, [first]), 1);
+  const again = pin({ id: 'A1', label: 'A', source: 'ai' });
+  assert.equal(mergeAiPins(session, [again]), 0);
+  assert.equal(session.pins.length, 1);
+});
+
+test('mergeAiPins: a tombstoned id stays dropped even for a different pin', () => {
+  const session = emptySession();
+  session.deletedIds.push('A1');
+  const incoming = pin({
+    id: 'A1',
+    label: 'A',
+    file: 'src/other.ts',
+    anchor: { text: 'zzz', before: '', after: '' },
+    source: 'ai',
+  });
+  assert.equal(mergeAiPins(session, [incoming]), 0);
+  assert.equal(session.pins.length, 0);
+});
