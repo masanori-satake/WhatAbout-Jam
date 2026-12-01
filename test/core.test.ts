@@ -9,6 +9,7 @@ import {
   ensureLabel,
   isSafeRelativePath,
   mergeAiPins,
+  mergeDiskSession,
   startLabel,
   type Pin,
 } from '../src/pins';
@@ -466,4 +467,86 @@ test('sheet export collapses newlines so notes cannot forge pins', () => {
     reparsed.session.labels.some((l) => l.id === 'Z'),
     false,
   );
+});
+
+test('mergeDiskSession: disjoint pins from two instances unite', () => {
+  const local = emptySession();
+  ensureLabel(local, 'A');
+  local.pins.push(pin({ id: 'A1', label: 'A' }));
+  const disk = emptySession();
+  ensureLabel(disk, 'B');
+  disk.pins.push(
+    pin({ id: 'B1', label: 'B', file: 'src/b.ts', anchor: { text: 'x', before: '', after: '' } }),
+  );
+  const result = mergeDiskSession(local, disk);
+  assert.equal(result.added, 1);
+  assert.deepEqual(
+    local.pins.map((p) => p.id).sort(),
+    ['A1', 'B1'],
+  );
+});
+
+test('mergeDiskSession: a deletion on disk removes the local copy', () => {
+  const local = emptySession();
+  ensureLabel(local, 'A');
+  local.pins.push(pin({ id: 'A1', label: 'A' }));
+  const disk = emptySession();
+  disk.deletedIds.push('A1');
+  const result = mergeDiskSession(local, disk);
+  assert.equal(result.removed, 1);
+  assert.equal(local.pins.length, 0);
+  assert.deepEqual(local.deletedIds, ['A1']);
+});
+
+test('mergeDiskSession: a local tombstone blocks resurrection from disk', () => {
+  const local = emptySession();
+  local.deletedIds.push('A1');
+  const disk = emptySession();
+  ensureLabel(disk, 'A');
+  disk.pins.push(pin({ id: 'A1', label: 'A' }));
+  const result = mergeDiskSession(local, disk);
+  assert.equal(result.added, 0);
+  assert.equal(local.pins.length, 0);
+});
+
+test('mergeDiskSession: resolution and seen are progress and win', () => {
+  const local = emptySession();
+  ensureLabel(local, 'A');
+  local.pins.push(pin({ id: 'A1', label: 'A', status: 'open', seen: false }));
+  const disk = emptySession();
+  ensureLabel(disk, 'A');
+  disk.pins.push(
+    pin({ id: 'A1', label: 'A', status: 'resolved', resolvedBy: 'ai', seen: true }),
+  );
+  mergeDiskSession(local, disk);
+  assert.equal(local.pins[0].status, 'resolved');
+  assert.equal(local.pins[0].resolvedBy, 'ai');
+  assert.equal(local.pins[0].seen, true);
+});
+
+test('mergeDiskSession: same id, different pin — adopted under a fresh id', () => {
+  const local = emptySession();
+  ensureLabel(local, 'A');
+  local.pins.push(pin({ id: 'A1', label: 'A' }));
+  const disk = emptySession();
+  ensureLabel(disk, 'A');
+  disk.pins.push(
+    pin({ id: 'A1', label: 'A', file: 'src/other.ts', anchor: { text: 'zzz', before: '', after: '' } }),
+  );
+  const result = mergeDiskSession(local, disk);
+  assert.equal(result.remapped, 1);
+  assert.deepEqual(
+    local.pins.map((p) => p.id).sort(),
+    ['A1', 'A2'],
+  );
+  assert.equal(local.pins.find((p) => p.id === 'A2')?.file, 'src/other.ts');
+});
+
+test('mergeDiskSession: round takes the maximum', () => {
+  const local = emptySession();
+  local.round = 2;
+  const disk = emptySession();
+  disk.round = 5;
+  mergeDiskSession(local, disk);
+  assert.equal(local.round, 5);
 });

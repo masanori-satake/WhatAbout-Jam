@@ -245,3 +245,89 @@ export function applyAiFinishes(
   }
   return result;
 }
+
+export interface DiskMergeResult {
+  /** Pins that existed only on disk and were adopted. */
+  added: number;
+  /** Local pins dropped because the other side deleted them. */
+  removed: number;
+  /** Disk pins adopted under a fresh id: the id was already taken by a
+   * different local pin (both sides allocated it independently). */
+  remapped: number;
+}
+
+/** Identity of a pin across instances: where it points. Two pins that
+ * share an id but not an identity are different pins that happened to
+ * be allocated the same id; two pins sharing both are one pin seen by
+ * two instances. */
+function samePinIdentity(a: Pin, b: Pin): boolean {
+  return a.file === b.file && a.anchor.text === b.anchor.text;
+}
+
+/**
+ * Fold a session read back from pins.json (written by another editor
+ * instance holding the same board — VS Code and Kiro can both be open
+ * on one workspace) into the live session. pins.json is otherwise a
+ * whole-file overwrite, so without this fold the last instance to
+ * save silently erases the other's pins.
+ *
+ * Rules: no pin is lost. Tombstones unite, and a deletion on either
+ * side wins over a live copy on the other. For one pin seen by both
+ * sides, resolution is progress and wins from either side, and `seen`
+ * is monotonic. Position and anchor stay local — this instance
+ * relocates against the document its user is looking at, and anchors
+ * make both sides converge on the file's truth. A disk pin whose id
+ * is taken by a *different* local pin is adopted under a fresh id
+ * rather than conflated or dropped. Label names: a name from disk
+ * fills an unnamed label; conflicting names stay local. The round
+ * takes the maximum. Label pruning is the caller's job.
+ */
+export function mergeDiskSession(
+  local: Session,
+  disk: Session,
+): DiskMergeResult {
+  const result: DiskMergeResult = { added: 0, removed: 0, remapped: 0 };
+
+  for (const label of disk.labels) ensureLabel(local, label.id, label.name);
+
+  const diskTombstones = new Set(disk.deletedIds);
+  local.pins = local.pins.filter((p) => {
+    if (diskTombstones.has(p.id) && !disk.pins.some((d) => d.id === p.id)) {
+      result.removed++;
+      return false;
+    }
+    return true;
+  });
+  const tombstones = new Set([...local.deletedIds, ...disk.deletedIds]);
+  local.deletedIds = [...tombstones];
+
+  for (const diskPin of disk.pins) {
+    const existing = local.pins.find((p) => p.id === diskPin.id);
+    if (existing) {
+      if (!samePinIdentity(existing, diskPin)) {
+        const adopted: Pin = {
+          ...diskPin,
+          id: nextPinId(local, diskPin.label),
+          anchor: { ...diskPin.anchor },
+        };
+        ensureLabel(local, adopted.label);
+        local.pins.push(adopted);
+        result.remapped++;
+      } else {
+        if (diskPin.status === 'resolved' && existing.status !== 'resolved') {
+          existing.status = 'resolved';
+          existing.resolvedBy = diskPin.resolvedBy;
+        }
+        if (diskPin.seen) existing.seen = true;
+      }
+      continue;
+    }
+    if (tombstones.has(diskPin.id)) continue;
+    ensureLabel(local, diskPin.label);
+    local.pins.push({ ...diskPin, anchor: { ...diskPin.anchor } });
+    result.added++;
+  }
+
+  local.round = Math.max(local.round, disk.round);
+  return result;
+}

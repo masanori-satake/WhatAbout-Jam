@@ -10,6 +10,7 @@ import {
   ensureLabel,
   isSafeRelativePath,
   mergeAiPins,
+  mergeDiskSession,
   nextPinId,
   pruneLabels,
   startLabel,
@@ -216,15 +217,68 @@ async function ensureJamGitignore(): Promise<void> {
   await vscode.workspace.fs.writeFile(uri, Buffer.from(JAM_GITIGNORE, 'utf8'));
 }
 
+/** The newest pins.json content this instance has written itself or
+ * already folded in from disk. Two editor instances can hold the same
+ * board (VS Code and Kiro on one workspace); comparing against this
+ * keeps merges idempotent and the pins.json watcher from reacting to
+ * this instance's own writes. */
+let lastPinsJsonText: string | null = null;
+
+function refreshBoardViews(): void {
+  tree.refresh();
+  updateBadge();
+  refreshDecorations();
+  composer?.setLabels(session.labels);
+}
+
+/** Fold whatever another instance saved into the live session.
+ * Returns true when the session changed. */
+function foldDiskPins(text: string): boolean {
+  const doc = parsePinsJson(text);
+  if (
+    doc.pins.length === 0 &&
+    doc.labels.length === 0 &&
+    doc.deletedIds.length === 0
+  ) {
+    return false; // Not a board state (yet) — a torn write, most likely.
+  }
+  const merged = mergeDiskSession(session, sessionFromDocument(doc));
+  if (merged.added === 0 && merged.removed === 0 && merged.remapped === 0) {
+    return false;
+  }
+  pruneLabels(session, protectedLabels);
+  refreshBoardViews();
+  return true;
+}
+
+let persistQueue: Promise<void> = Promise.resolve();
+
 async function persist(): Promise<void> {
+  // Serialize: persistNow re-reads the file, and two overlapping
+  // read-fold-write cycles must not interleave.
+  persistQueue = persistQueue.then(() => persistNow()).catch(() => {});
+  return persistQueue;
+}
+
+async function persistNow(): Promise<void> {
   const jsonUri = jamUri('pins.json');
   const sheetUri = jamUri('session.md');
   if (!jsonUri || !sheetUri) return;
   await ensureJamGitignore();
-  await vscode.workspace.fs.writeFile(
-    jsonUri,
-    Buffer.from(toPinsJson(session), 'utf8'),
-  );
+  // Fold the other instance's latest save in before writing, or this
+  // whole-file overwrite would silently erase its pins.
+  const diskText = await readText(jsonUri);
+  if (diskText && diskText !== lastPinsJsonText) {
+    foldDiskPins(diskText);
+    lastPinsJsonText = diskText;
+  }
+  const json = toPinsJson(session);
+  if (diskText !== null && json === diskText) {
+    lastPinsJsonText = json;
+    return; // Disk already holds exactly this state.
+  }
+  await vscode.workspace.fs.writeFile(jsonUri, Buffer.from(json, 'utf8'));
+  lastPinsJsonText = json;
   await vscode.workspace.fs.writeFile(
     sheetUri,
     Buffer.from(toSheet(session, session.pins), 'utf8'),
@@ -239,6 +293,7 @@ async function restore(): Promise<void> {
       const doc = parsePinsJson(text);
       if (doc.pins.length > 0 || doc.labels.length > 0) {
         session = sessionFromDocument(doc);
+        lastPinsJsonText = text;
         // Startup tidy: labels left pin-less by a previous session go
         // away here. Labels created in this session are protected
         // (see protectedLabels) until they gain a pin.
@@ -777,6 +832,28 @@ async function watchReturnFile(
   jsonWatcher.onDidCreate((uri) => void handleJson(uri));
   jsonWatcher.onDidChange((uri) => void handleJson(uri));
   context.subscriptions.push(jsonWatcher);
+
+  // Another editor instance holding the same board saves pins.json:
+  // fold its state in instead of overwriting it on the next local
+  // save. Own writes are recognised by content and ignored.
+  const pinsPattern = new vscode.RelativePattern(root, '.jam/pins.json');
+  const pinsWatcher = vscode.workspace.createFileSystemWatcher(pinsPattern);
+  let pinsTimer: ReturnType<typeof setTimeout> | undefined;
+  const handlePins = async (): Promise<void> => {
+    const uri = jamUri('pins.json');
+    if (!uri) return;
+    const text = await readText(uri);
+    if (!text || text === lastPinsJsonText) return;
+    lastPinsJsonText = text;
+    if (foldDiskPins(text)) await persist();
+  };
+  const schedulePins = (): void => {
+    if (pinsTimer) clearTimeout(pinsTimer);
+    pinsTimer = setTimeout(() => void handlePins(), 300);
+  };
+  pinsWatcher.onDidCreate(schedulePins);
+  pinsWatcher.onDidChange(schedulePins);
+  context.subscriptions.push(pinsWatcher);
 
   // Initial scan: a return file written while the editor was closed (or
   // just before the watchers were ready) must not be missed. But a return
