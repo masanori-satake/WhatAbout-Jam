@@ -1,6 +1,6 @@
 # WhatAbout-Jam
 
-[![Version](https://img.shields.io/badge/version-v1.7.3-blue.svg)](package.json)
+[![Version](https://img.shields.io/badge/version-v1.7.4-blue.svg)](package.json)
 [![Visual Studio Marketplace](https://vsmarketplacebadges.dev/version/masanori-satake.whatabout-jam.svg?label=Marketplace&color=blue)](https://marketplace.visualstudio.com/items?itemName=masanori-satake.whatabout-jam)
 [![Open VSX](https://img.shields.io/open-vsx/v/masanori-satake/whatabout-jam?label=Open%20VSX)](https://open-vsx.org/extension/masanori-satake/whatabout-jam)
 [![GitHub release (latest by date)](https://img.shields.io/github/v/release/masanori-satake/WhatAbout-Jam)](https://github.com/masanori-satake/WhatAbout-Jam/releases)
@@ -18,7 +18,7 @@
 
 Explaining *where* you mean in words is surprisingly expensive: "the second check in the list built near the top of `ci_checks.py`, the one that runs the version script…" — and when the AI misunderstands, you pay again to correct it. Pointing is cheaper. You already think "what about here?" — WhatAbout-Jam makes that gesture work with an AI agent.
 
-Current version: **v1.7.3**
+Current version: **v1.7.4**
 
 ---
 
@@ -133,7 +133,7 @@ This extension has no settings. Everything happens in the two Explorer views, an
 | --- | --- |
 | `.jam/pins.json` | The canonical pin data (machine-readable). |
 | `.jam/session.md` | A human-readable sheet of the same pins, regenerated on every change. |
-| `.jam/return.json` | The AI's return drop; consumed (deleted) by the extension once merged. |
+| `.jam/returns/` | The AI's return drop — one file per return, so simultaneous returns never overwrite each other; each file is consumed (deleted) by the extension once merged. |
 | `~/.agents/skills/whatabout-send/` and `~/.kiro/skills/whatabout-send/` | The send Skill (bundled), deployed to your personal folders. |
 | `~/.agents/skills/whatabout-return/` and `~/.kiro/skills/whatabout-return/` | The return Skill and its validating writer script (bundled), deployed to your personal folders. |
 
@@ -179,7 +179,7 @@ MIT — see [LICENSE](LICENSE).
 
 「どこ」の説明は、言葉にすると意外に高くつきます。「`ci_checks.py` の上の方で組み立てているチェック一覧の2番目、バージョンのスクリプトを回すやつ…」— しかも AI が取り違えれば、訂正にもう一度コストがかかります。指す方が安い。人はもともと「ここはどう？」と指しながら話しています。WhatAbout-Jam は、その身振りを AI エージェントとの間でも使えるようにします。
 
-Current version: **v1.7.3**
+Current version: **v1.7.4**
 
 ---
 
@@ -294,7 +294,7 @@ Visual Studio Marketplace または Open VSX からインストールしてく�
 | --- | --- |
 | `.jam/pins.json` | ピンの正本データ（機械可読）。 |
 | `.jam/session.md` | 同じピンの人間向けシート。変更のたびに再生成されます。 |
-| `.jam/return.json` | AI からの戻り置き場。取り込み後に拡張機能が消費（削除）します。 |
+| `.jam/returns/` | AI からの戻り置き場。戻りごとに1ファイルなので、同時に戻しても上書きされません。各ファイルは取り込み後に拡張機能が消費（削除）します。 |
 | `~/.agents/skills/whatabout-send/` と `~/.kiro/skills/whatabout-send/` | 送信用 Skill（同梱）。個人領域に展開されます。 |
 | `~/.agents/skills/whatabout-return/` と `~/.kiro/skills/whatabout-return/` | 戻り用 Skill と、その検証付き書き込みスクリプト（同梱）。個人領域に展開されます。 |
 

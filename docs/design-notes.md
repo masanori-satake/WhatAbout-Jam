@@ -10,8 +10,8 @@ decisions next to the code.
   The Markdown sheet (`.jam/session.md`) is a human-readable export only.
 - The bundled Skills are the transport. `whatabout-send` expands the pins
   into the AI's context; `whatabout-return` writes the AI's pins through a
-  validating script (`write-pins.mjs`) into `.jam/return.json`, which the
-  extension merges and then consumes (deletes).
+  validating script (`write-pins.mjs`) into per-invocation files under
+  `.jam/returns/`, which the extension merges and then consumes (deletes).
 
 ## Pins
 
@@ -39,8 +39,9 @@ decisions next to the code.
   files on disk.
 - A return file older than `pins.json` by more than 2 seconds is consumed
   without merging at startup: anything it lists that the session lacks
-  was deleted on purpose. The return script also drops tombstoned ids
-  when writing `return.json`.
+  was deleted on purpose. Tombstoned ids are dropped when the extension
+  merges a return, and a return pin whose id was independently allocated
+  by two writers is kept under a fresh id rather than dropped.
 
 ## Language
 

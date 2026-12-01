@@ -9,6 +9,7 @@ import {
   ensureLabel,
   isSafeRelativePath,
   mergeAiPins,
+  mergeDiskSession,
   startLabel,
   type Pin,
 } from '../src/pins';
@@ -466,4 +467,209 @@ test('sheet export collapses newlines so notes cannot forge pins', () => {
     reparsed.session.labels.some((l) => l.id === 'Z'),
     false,
   );
+});
+
+test('mergeDiskSession: disjoint pins from two instances unite', () => {
+  const local = emptySession();
+  ensureLabel(local, 'A');
+  local.pins.push(pin({ id: 'A1', label: 'A' }));
+  const disk = emptySession();
+  ensureLabel(disk, 'B');
+  disk.pins.push(
+    pin({ id: 'B1', label: 'B', file: 'src/b.ts', anchor: { text: 'x', before: '', after: '' } }),
+  );
+  const result = mergeDiskSession(local, disk);
+  assert.equal(result.added, 1);
+  assert.deepEqual(
+    local.pins.map((p) => p.id).sort(),
+    ['A1', 'B1'],
+  );
+});
+
+test('mergeDiskSession: a deletion on disk removes the local copy', () => {
+  const local = emptySession();
+  ensureLabel(local, 'A');
+  local.pins.push(pin({ id: 'A1', label: 'A' }));
+  const disk = emptySession();
+  disk.deletedIds.push('A1');
+  const result = mergeDiskSession(local, disk);
+  assert.equal(result.removed, 1);
+  assert.equal(local.pins.length, 0);
+  assert.deepEqual(local.deletedIds, ['A1']);
+});
+
+test('mergeDiskSession: a local tombstone blocks resurrection from disk', () => {
+  const local = emptySession();
+  local.deletedIds.push('A1');
+  const disk = emptySession();
+  ensureLabel(disk, 'A');
+  disk.pins.push(pin({ id: 'A1', label: 'A' }));
+  const result = mergeDiskSession(local, disk);
+  assert.equal(result.added, 0);
+  assert.equal(local.pins.length, 0);
+});
+
+test('mergeDiskSession: resolution and seen are progress and win', () => {
+  const local = emptySession();
+  ensureLabel(local, 'A');
+  local.pins.push(pin({ id: 'A1', label: 'A', status: 'open', seen: false }));
+  const disk = emptySession();
+  ensureLabel(disk, 'A');
+  disk.pins.push(
+    pin({ id: 'A1', label: 'A', status: 'resolved', resolvedBy: 'ai', seen: true }),
+  );
+  mergeDiskSession(local, disk);
+  assert.equal(local.pins[0].status, 'resolved');
+  assert.equal(local.pins[0].resolvedBy, 'ai');
+  assert.equal(local.pins[0].seen, true);
+});
+
+test('mergeDiskSession: same id, different pin — adopted under a fresh id', () => {
+  const local = emptySession();
+  ensureLabel(local, 'A');
+  local.pins.push(pin({ id: 'A1', label: 'A' }));
+  const disk = emptySession();
+  ensureLabel(disk, 'A');
+  disk.pins.push(
+    pin({ id: 'A1', label: 'A', file: 'src/other.ts', anchor: { text: 'zzz', before: '', after: '' } }),
+  );
+  const result = mergeDiskSession(local, disk);
+  assert.equal(result.remapped, 1);
+  assert.deepEqual(
+    local.pins.map((p) => p.id).sort(),
+    ['A1', 'A2'],
+  );
+  assert.equal(local.pins.find((p) => p.id === 'A2')?.file, 'src/other.ts');
+});
+
+test('mergeDiskSession: round takes the maximum', () => {
+  const local = emptySession();
+  local.round = 2;
+  const disk = emptySession();
+  disk.round = 5;
+  mergeDiskSession(local, disk);
+  assert.equal(local.round, 5);
+});
+
+test('mergeAiPins: a colliding id for a different pin is remapped, not dropped', () => {
+  const session = emptySession();
+  ensureLabel(session, 'A');
+  session.pins.push(pin({ id: 'A1', label: 'A' }));
+  const incoming = pin({
+    id: 'A1',
+    label: 'A',
+    file: 'src/other.ts',
+    anchor: { text: 'zzz', before: '', after: '' },
+    source: 'ai',
+  });
+  const added = mergeAiPins(session, [incoming]);
+  assert.equal(added, 1);
+  assert.deepEqual(
+    session.pins.map((p) => p.id).sort(),
+    ['A1', 'A2'],
+  );
+  assert.equal(session.pins.find((p) => p.id === 'A2')?.file, 'src/other.ts');
+});
+
+test('mergeAiPins: the same pin returned twice still dedupes', () => {
+  const session = emptySession();
+  ensureLabel(session, 'A');
+  const first = pin({ id: 'A1', label: 'A', source: 'ai' });
+  assert.equal(mergeAiPins(session, [first]), 1);
+  const again = pin({ id: 'A1', label: 'A', source: 'ai' });
+  assert.equal(mergeAiPins(session, [again]), 0);
+  assert.equal(session.pins.length, 1);
+});
+
+test('mergeAiPins: a tombstoned id stays dropped even for a different pin', () => {
+  const session = emptySession();
+  session.deletedIds.push('A1');
+  const incoming = pin({
+    id: 'A1',
+    label: 'A',
+    file: 'src/other.ts',
+    anchor: { text: 'zzz', before: '', after: '' },
+    source: 'ai',
+  });
+  assert.equal(mergeAiPins(session, [incoming]), 0);
+  assert.equal(session.pins.length, 0);
+});
+
+function cloneSession(s: Session): Session {
+  return JSON.parse(JSON.stringify(s)) as Session;
+}
+
+function identityToId(s: Session): Map<string, string> {
+  return new Map(
+    s.pins.map((p) => [
+      `${p.file}\n${p.anchor.text}\n${p.anchor.before}\n${p.anchor.after}`,
+      p.id,
+    ]),
+  );
+}
+
+test('mergeDiskSession: a state-only change (resolution) reports changed', () => {
+  const local = emptySession();
+  ensureLabel(local, 'A');
+  local.pins.push(pin({ id: 'A1', label: 'A', status: 'open', seen: false }));
+  const disk = emptySession();
+  ensureLabel(disk, 'A');
+  disk.pins.push(
+    pin({ id: 'A1', label: 'A', status: 'resolved', resolvedBy: 'ai', seen: true }),
+  );
+  const result = mergeDiskSession(local, disk);
+  assert.equal(result.added, 0);
+  assert.equal(result.changed, true);
+  assert.equal(local.pins[0].status, 'resolved');
+});
+
+test('mergeDiskSession: id collisions converge to the same assignment from both sides', () => {
+  const x = pin({
+    id: 'A1', label: 'A', file: 'src/a.ts', startLine: 2, endLine: 2,
+    anchor: { text: 'two', before: 'one', after: 'three' },
+  });
+  const y = pin({
+    id: 'A1', label: 'A', file: 'src/a.ts', startLine: 4, endLine: 4,
+    anchor: { text: 'four', before: 'three', after: 'five' },
+  });
+  const a = emptySession();
+  ensureLabel(a, 'A');
+  a.pins.push(cloneSession({ ...emptySession(), pins: [x] }).pins[0]);
+  const b = emptySession();
+  ensureLabel(b, 'A');
+  b.pins.push(cloneSession({ ...emptySession(), pins: [y] }).pins[0]);
+
+  mergeDiskSession(a, cloneSession(b));
+  mergeDiskSession(b, cloneSession(a));
+  assert.equal(a.pins.length, 2);
+  assert.equal(b.pins.length, 2);
+  assert.deepEqual(identityToId(a), identityToId(b));
+
+  // Folding the converged state again is a no-op (no duplicates, no
+  // further remapping) on either side.
+  const again = mergeDiskSession(a, cloneSession(b));
+  assert.equal(again.changed, false);
+  assert.equal(a.pins.length, 2);
+});
+
+test('mergeDiskSession: identical text at different places is two pins', () => {
+  const local = emptySession();
+  ensureLabel(local, 'A');
+  local.pins.push(
+    pin({
+      id: 'A1', label: 'A', file: 'src/a.ts',
+      anchor: { text: 'return;', before: 'a', after: 'b' },
+    }),
+  );
+  const disk = emptySession();
+  ensureLabel(disk, 'A');
+  disk.pins.push(
+    pin({
+      id: 'A1', label: 'A', file: 'src/a.ts',
+      anchor: { text: 'return;', before: 'c', after: 'd' },
+    }),
+  );
+  const result = mergeDiskSession(local, disk);
+  assert.equal(local.pins.length, 2);
+  assert.equal(result.remapped, 1);
 });

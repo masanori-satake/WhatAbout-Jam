@@ -10,6 +10,7 @@ import {
   ensureLabel,
   isSafeRelativePath,
   mergeAiPins,
+  mergeDiskSession,
   nextPinId,
   pruneLabels,
   startLabel,
@@ -216,15 +217,83 @@ async function ensureJamGitignore(): Promise<void> {
   await vscode.workspace.fs.writeFile(uri, Buffer.from(JAM_GITIGNORE, 'utf8'));
 }
 
+/** The newest pins.json content this instance has written itself or
+ * already folded in from disk. Two editor instances can hold the same
+ * board (VS Code and Kiro on one workspace); comparing against this
+ * keeps merges idempotent and the pins.json watcher from reacting to
+ * this instance's own writes. */
+let lastPinsJsonText: string | null = null;
+
+function refreshBoardViews(): void {
+  tree.refresh();
+  updateBadge();
+  refreshDecorations();
+  composer?.setLabels(session.labels);
+}
+
+/** Fold whatever another instance saved into the live session.
+ * Returns true when the session changed. */
+function foldDiskPins(text: string): boolean {
+  const doc = parsePinsJson(text);
+  if (
+    doc.pins.length === 0 &&
+    doc.labels.length === 0 &&
+    doc.deletedIds.length === 0
+  ) {
+    return false; // Not a board state (yet) — a torn write, most likely.
+  }
+  const merged = mergeDiskSession(session, sessionFromDocument(doc));
+  if (!merged.changed) return false;
+  pruneLabels(session, protectedLabels);
+  refreshBoardViews();
+  return true;
+}
+
+let persistQueue: Promise<void> = Promise.resolve();
+
 async function persist(): Promise<void> {
+  // Serialize within this host: persistNow re-reads the file, and two
+  // overlapping read-fold-write cycles must not interleave. The caller
+  // gets the real promise — a failed save must surface, or callers
+  // would consume return files whose pins were never written. Only
+  // the queue itself recovers silently, so one failure does not jam
+  // every later save.
+  const pending = persistQueue.then(() => persistNow());
+  persistQueue = pending.catch(() => {});
+  return pending;
+}
+
+async function persistNow(): Promise<void> {
   const jsonUri = jamUri('pins.json');
   const sheetUri = jamUri('session.md');
   if (!jsonUri || !sheetUri) return;
   await ensureJamGitignore();
-  await vscode.workspace.fs.writeFile(
-    jsonUri,
-    Buffer.from(toPinsJson(session), 'utf8'),
-  );
+  // Fold the other instance's latest save in before writing, or this
+  // whole-file overwrite would silently erase its pins. The queue
+  // above serialises only this host, so verify after writing: if the
+  // file changed under us (the other instance saved in between), fold
+  // its state in and write again. A bounded number of rounds; the
+  // pins.json watcher keeps healing afterwards regardless.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const diskText = await readText(jsonUri);
+    if (diskText && diskText !== lastPinsJsonText) {
+      foldDiskPins(diskText);
+      lastPinsJsonText = diskText;
+    }
+    const json = toPinsJson(session);
+    if (diskText !== null && json === diskText) break;
+    await vscode.workspace.fs.writeFile(jsonUri, Buffer.from(json, 'utf8'));
+    lastPinsJsonText = json;
+    const verify = await readText(jsonUri);
+    if (verify === json) break;
+    if (verify) {
+      foldDiskPins(verify);
+      lastPinsJsonText = verify;
+    }
+  }
+  // The sheet is derived state: rewrite it even when pins.json was
+  // already current, so a sheet left stale by an earlier partial
+  // failure repairs itself on the next save.
   await vscode.workspace.fs.writeFile(
     sheetUri,
     Buffer.from(toSheet(session, session.pins), 'utf8'),
@@ -239,6 +308,7 @@ async function restore(): Promise<void> {
       const doc = parsePinsJson(text);
       if (doc.pins.length > 0 || doc.labels.length > 0) {
         session = sessionFromDocument(doc);
+        lastPinsJsonText = text;
         // Startup tidy: labels left pin-less by a previous session go
         // away here. Labels created in this session are protected
         // (see protectedLabels) until they gain a pin.
@@ -685,12 +755,25 @@ function tombstone(ids: string[]): void {
  * the user deletes pins or ends the session, so a stale return file does
  * not survive to the next start. */
 async function consumeReturnFiles(): Promise<void> {
-  for (const name of ['return.json', 'return.md', 'return-input.json']) {
+  for (const name of ['return.md']) {
     const uri = jamUri(name);
     if (!uri) continue;
     try {
       await vscode.workspace.fs.delete(uri, {
         recursive: false,
+        useTrash: false,
+      });
+    } catch {
+      // Absent or locked; tombstones and the stale check still protect.
+    }
+  }
+  // Pending per-writer returns go with the session too; the script
+  // recreates the folder on its next run.
+  const returnsUri = jamUri('returns');
+  if (returnsUri) {
+    try {
+      await vscode.workspace.fs.delete(returnsUri, {
+        recursive: true,
         useTrash: false,
       });
     } catch {
@@ -725,14 +808,9 @@ async function watchReturnFile(
       // Already gone or locked; the next merge dedupes by id anyway.
     }
   };
-  // The script's input file is a working file, not a deliverable: once
-  // a return has been picked up (or judged stale), the input has
-  // served its purpose and goes with it. While no return exists, the
-  // input stays — the AI may still be fixing it after a failed run.
-  const consumeReturnInput = async (): Promise<void> => {
-    const uri = jamUri('return-input.json');
-    if (uri) await consume(uri);
-  };
+  // The script's input file is the script's own working file: a clean
+  // run deletes it, a failed run leaves it for the AI to fix and
+  // re-run. The extension never touches it.
 
   const pattern = new vscode.RelativePattern(root, '.jam/return.md');
   const watcher = vscode.workspace.createFileSystemWatcher(pattern);
@@ -747,7 +825,10 @@ async function watchReturnFile(
   watcher.onDidChange((uri) => void handle(uri));
   context.subscriptions.push(watcher);
 
-  const jsonPattern = new vscode.RelativePattern(root, '.jam/return.json');
+  // Returns land as one file per writer invocation under
+  // .jam/returns/ — two agents returning at the same time must not
+  // overwrite each other on a single fixed-name file.
+  const jsonPattern = new vscode.RelativePattern(root, '.jam/returns/*.json');
   const jsonWatcher = vscode.workspace.createFileSystemWatcher(jsonPattern);
   const handleJson = async (
     uri: vscode.Uri,
@@ -764,7 +845,6 @@ async function watchReturnFile(
     if (!parsed || typeof parsed !== 'object') return;
     const merged = await mergeReturnJson(text);
     await consume(uri);
-    await consumeReturnInput();
     if (!silent) {
       await notifyAiPins(merged.added);
       if (merged.resolved > 0 || merged.deleted > 0) {
@@ -777,6 +857,28 @@ async function watchReturnFile(
   jsonWatcher.onDidCreate((uri) => void handleJson(uri));
   jsonWatcher.onDidChange((uri) => void handleJson(uri));
   context.subscriptions.push(jsonWatcher);
+
+  // Another editor instance holding the same board saves pins.json:
+  // fold its state in instead of overwriting it on the next local
+  // save. Own writes are recognised by content and ignored.
+  const pinsPattern = new vscode.RelativePattern(root, '.jam/pins.json');
+  const pinsWatcher = vscode.workspace.createFileSystemWatcher(pinsPattern);
+  let pinsTimer: ReturnType<typeof setTimeout> | undefined;
+  const handlePins = async (): Promise<void> => {
+    const uri = jamUri('pins.json');
+    if (!uri) return;
+    const text = await readText(uri);
+    if (!text || text === lastPinsJsonText) return;
+    lastPinsJsonText = text;
+    if (foldDiskPins(text)) await persist();
+  };
+  const schedulePins = (): void => {
+    if (pinsTimer) clearTimeout(pinsTimer);
+    pinsTimer = setTimeout(() => void handlePins(), 300);
+  };
+  pinsWatcher.onDidCreate(schedulePins);
+  pinsWatcher.onDidChange(schedulePins);
+  context.subscriptions.push(pinsWatcher);
 
   // Initial scan: a return file written while the editor was closed (or
   // just before the watchers were ready) must not be missed. But a return
@@ -803,12 +905,37 @@ async function watchReturnFile(
       return false;
     }
   };
-  const existingJson = jamUri('return.json');
-  if (existingJson) {
-    if (await isStale(existingJson)) {
-      await consume(existingJson);
-      await consumeReturnInput();
-    } else await handleJson(existingJson, true);
+  const returnsUri = jamUri('returns');
+  if (returnsUri) {
+    let entries: [string, vscode.FileType][] = [];
+    try {
+      entries = await vscode.workspace.fs.readDirectory(returnsUri);
+    } catch {
+      entries = []; // No returns folder yet.
+    }
+    const pending = entries
+      .filter(
+        ([name, type]) =>
+          type === vscode.FileType.File && name.endsWith('.json'),
+      )
+      .map(([name]) => vscode.Uri.joinPath(returnsUri, name));
+    const withMtime = await Promise.all(
+      pending.map(async (uri) => {
+        let mtime = 0;
+        try {
+          mtime = (await vscode.workspace.fs.stat(uri)).mtime;
+        } catch {
+          // Keep 0; the file is processed as fresh below.
+        }
+        return { uri, mtime };
+      }),
+    );
+    // Oldest first, so finish instructions land in write order.
+    withMtime.sort((a, b) => a.mtime - b.mtime);
+    for (const { uri } of withMtime) {
+      if (await isStale(uri)) await consume(uri);
+      else await handleJson(uri, true);
+    }
   }
   const existingMd = jamUri('return.md');
   if (existingMd) {
