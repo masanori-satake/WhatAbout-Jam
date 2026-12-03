@@ -959,16 +959,35 @@ async function retireLegacyWorkspaceSkills(
   }
 }
 
+/**
+ * Agents read their Skills at startup, so a deployment only takes
+ * effect in a fresh window. Offer the reload as soon as a deployment
+ * has actually written Skill files — without it, a successful install
+ * looks like "installed but does not work" until the editor happens
+ * to be restarted.
+ */
+async function offerReloadAfterSkillsDeploy(): Promise<void> {
+  const choice = await vscode.window.showInformationMessage(
+    t('skills.reloadHint'),
+    t('common.reloadWindow'),
+    t('common.later'),
+  );
+  if (choice === t('common.reloadWindow')) {
+    await vscode.commands.executeCommand('workbench.action.reloadWindow');
+  }
+}
+
 async function maybeUpdateSkills(
   context: vscode.ExtensionContext,
 ): Promise<void> {
   const version = String(context.extension.packageJSON.version);
   const state = await checkSkills(version);
   if (state.kind === 'updateAvailable' && !state.modified) {
-    await deploySkills(context.extensionUri, version);
+    const deployed = await deploySkills(context.extensionUri, version);
     void vscode.window.showInformationMessage(
       t('skills.updatedTo', version),
     );
+    if (deployed) await offerReloadAfterSkillsDeploy();
   } else if (state.kind === 'updateAvailable' && state.modified) {
     const choice = await vscode.window.showWarningMessage(
       t('skills.modifiedWarn'),
@@ -976,15 +995,17 @@ async function maybeUpdateSkills(
       t('common.skip'),
     );
     if (choice === t('common.overwrite')) {
-      await deploySkills(context.extensionUri, version);
+      const deployed = await deploySkills(context.extensionUri, version);
+      if (deployed) await offerReloadAfterSkillsDeploy();
     }
   } else if (state.kind === 'notInstalled') {
     // Migration from <= 1.0.x: a legacy workspace deployment proves the
     // user already opted in, so move it to the personal folders.
     const root = wsRoot();
     if (root && (await checkLegacyWorkspaceSkills(root)) !== 'none') {
-      await deploySkills(context.extensionUri, version);
+      const deployed = await deploySkills(context.extensionUri, version);
       void vscode.window.showInformationMessage(t('skills.migrated'));
+      if (deployed) await offerReloadAfterSkillsDeploy();
     } else if (!context.globalState.get<boolean>('skillsPromptDeclined')) {
       // First run with no deployment anywhere: offer once. Declining is
       // remembered; the Install command stays available regardless.
@@ -994,8 +1015,9 @@ async function maybeUpdateSkills(
         t('common.later'),
       );
       if (choice === t('common.deploy')) {
-        await deploySkills(context.extensionUri, version);
+        const deployed = await deploySkills(context.extensionUri, version);
         void vscode.window.showInformationMessage(t('skills.deployed'));
+        if (deployed) await offerReloadAfterSkillsDeploy();
       } else {
         await context.globalState.update('skillsPromptDeclined', true);
       }
@@ -1216,13 +1238,14 @@ export async function activate(
       );
       if (choice !== t('common.overwrite')) return;
     }
-    await deploySkills(context.extensionUri, version);
+    const deployed = await deploySkills(context.extensionUri, version);
     await retireLegacyWorkspaceSkills(context);
     void vscode.window.showInformationMessage(
       state.kind === 'notInstalled'
         ? t('skills.deployed')
         : t('skills.updatedLatest'),
     );
+    if (deployed) await offerReloadAfterSkillsDeploy();
   };
 
   reg('whatabout.installSkills', deployWithGuard);

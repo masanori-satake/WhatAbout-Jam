@@ -115,6 +115,11 @@ const STRINGS = {
     'WhatAbout: Skills を最新版に更新しました',
     'WhatAbout: Skills updated to the latest version',
   ],
+  'skills.reloadHint': [
+    'WhatAbout: Skills はエージェントが起動時に読み込みます。配置した Skills を使うには、ウィンドウの再読み込み（エディタの再起動）が必要です',
+    'WhatAbout: Agents read their Skills at startup. To use the deployed Skills, reload the window (restart the editor)',
+  ],
+  'common.reloadWindow': ['ウィンドウを再読み込み', 'Reload Window'],
   'common.overwrite': ['上書きする', 'Overwrite'],
   'common.deploy': ['コピーする', 'Copy'],
   'common.later': ['後で', 'Later'],
