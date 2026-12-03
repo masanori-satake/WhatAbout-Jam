@@ -18,6 +18,7 @@ import * as crypto from 'node:crypto';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { deploymentChangesFiles } from './skillsPlan';
 
 export const SKILL_NAMES = ['whatabout-send', 'whatabout-return'] as const;
 
@@ -100,8 +101,22 @@ async function deployToRoot(
   skillsRoot: vscode.Uri,
   extensionUri: vscode.Uri,
   version: string,
-): Promise<void> {
+): Promise<boolean> {
   const files = await listBundled(extensionUri);
+  // Read what is already deployed before writing, so the caller can
+  // tell whether this deployment actually changed any Skill file.
+  // Every file is still (re)written below, exactly as before.
+  const existing = new Map<string, string | null>();
+  for (const f of files) {
+    const target = vscode.Uri.joinPath(skillsRoot, ...f.rel.split('/'));
+    try {
+      const bytes = await vscode.workspace.fs.readFile(target);
+      existing.set(f.rel, Buffer.from(bytes).toString('utf8'));
+    } catch {
+      existing.set(f.rel, null);
+    }
+  }
+  const changed = deploymentChangesFiles(files, existing);
   const manifest: Manifest = { version, files: {} };
   for (const f of files) {
     const target = vscode.Uri.joinPath(skillsRoot, ...f.rel.split('/'));
@@ -115,16 +130,24 @@ async function deployToRoot(
     manifestUri(skillsRoot),
     Buffer.from(JSON.stringify(manifest, null, 2), 'utf8'),
   );
+  return changed;
 }
 
-/** Deploy (or overwrite) the bundled Skills in every personal root. */
+/**
+ * Deploy (or overwrite) the bundled Skills in every personal root.
+ * Returns true when the deployment actually changed at least one
+ * Skill file in at least one root (a fresh install, or new content);
+ * false when everything deployed was already byte-identical.
+ */
 export async function deploySkills(
   extensionUri: vscode.Uri,
   version: string,
-): Promise<void> {
+): Promise<boolean> {
+  let changed = false;
   for (const root of personalSkillsRoots()) {
-    await deployToRoot(root, extensionUri, version);
+    if (await deployToRoot(root, extensionUri, version)) changed = true;
   }
+  return changed;
 }
 
 export type SkillsState =

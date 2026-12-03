@@ -14,6 +14,7 @@ import {
   type Pin,
 } from '../src/pins';
 import { parseSheet, toSheet } from '../src/sheet';
+import { deploymentChangesFiles } from '../src/skillsPlan';
 
 function pin(partial: Partial<Pin>): Pin {
   return {
@@ -672,4 +673,36 @@ test('mergeDiskSession: identical text at different places is two pins', () => {
   const result = mergeDiskSession(local, disk);
   assert.equal(local.pins.length, 2);
   assert.equal(result.remapped, 1);
+});
+
+test('deploymentChangesFiles: fresh install counts as a change', () => {
+  const files = [
+    { rel: 'whatabout-send/SKILL.md', content: 'send' },
+    { rel: 'whatabout-return/SKILL.md', content: 'return' },
+  ];
+  const existing = new Map<string, string | null>([
+    ['whatabout-send/SKILL.md', null],
+    ['whatabout-return/SKILL.md', null],
+  ]);
+  assert.equal(deploymentChangesFiles(files, existing), true);
+});
+
+test('deploymentChangesFiles: edited or updated content counts as a change', () => {
+  const files = [{ rel: 'whatabout-send/SKILL.md', content: 'new' }];
+  const existing = new Map<string, string | null>([
+    ['whatabout-send/SKILL.md', 'old'],
+  ]);
+  assert.equal(deploymentChangesFiles(files, existing), true);
+});
+
+test('deploymentChangesFiles: byte-identical deployment is not a change', () => {
+  const files = [
+    { rel: 'whatabout-send/SKILL.md', content: 'send' },
+    { rel: 'whatabout-return/SKILL.md', content: 'return' },
+  ];
+  const existing = new Map<string, string | null>([
+    ['whatabout-send/SKILL.md', 'send'],
+    ['whatabout-return/SKILL.md', 'return'],
+  ]);
+  assert.equal(deploymentChangesFiles(files, existing), false);
 });

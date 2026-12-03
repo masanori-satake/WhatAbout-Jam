@@ -3,6 +3,16 @@
 All notable changes to WhatAbout-Jam are documented here.
 このプロジェクトの notable な変更はここに記録します。
 
+## [1.7.5] - 2026-12-04
+
+### English
+
+- Deploying the bundled Skills (first install, update, or migration) now offers to reload the window when the deployment actually wrote Skill files. Agents read their Skills at startup, so a deployment used to look like "installed but does not work" until the editor happened to be restarted; the new message explains why and its Reload Window button performs the reload on the spot. Nothing extra is shown when the Skills are already up to date, and the deployment behaviour itself — including asking before overwriting edited Skills — is unchanged.
+
+### 日本語
+
+- 同梱 Skills の配置（初回・更新・移行）で、実際に Skills ファイルが書き込まれたときに、ウィンドウの再読み込みを促すようになった。Skills はエージェントが起動時に読み込むため、従来は配置してもエディタを再起動するまで「インストールしたけど動かない」状態に見えた。新しいメッセージがその理由を説明し、「ウィンドウを再読み込み」ボタンでその場で再読み込みできる。既に最新のときは余分な表示はしない。編集済み Skills の上書き前に確認する点を含め、配置の挙動自体は変えていない。
+
 ## [1.7.4] - 2026-12-01
 
 ### English
