@@ -61,7 +61,7 @@
         "command": "whatabout.updateSkills",
         "title": "%cmd.updateSkills%",
         "category": "WhatAbout",
-        "icon": "$(cloud-download)"
+        "icon": "$(package)"
       },
       {
         "command": "whatabout.removeSkills",
@@ -158,7 +158,7 @@
         },
         {
           "command": "whatabout.updateSkills",
-          "group": "navigation@4",
+          "group": "navigation@1",
           "when": "view == whatabout.pins"
         }
       ]
@@ -201,7 +201,7 @@
     "typecheck": "tsc --noEmit",
     "watch": "node esbuild.mjs --watch"
   },
-  "version": "1.7.5",
+  "version": "1.7.6",
   "icon": "icon.png",
   "keywords": [
     "ai",

@@ -3,6 +3,16 @@
 All notable changes to WhatAbout-Jam are documented here.
 このプロジェクトの notable な変更はここに記録します。
 
+## [1.7.6] - 2026-12-05
+
+### English
+
+- The "Update Bundled Skills" button in the view title now uses a package icon instead of the cloud-download icon. The old icon suggested the command communicates with a cloud service, but the command only places files locally; the new icon also unifies the symbol with the same button in StructMap-Jam. The button also moved to the far left of the view title, as it is the least frequently used of the title actions.
+
+### 日本語
+
+- ビュータイトルの「同梱スキルを更新」ボタンのアイコンを、クラウドからのダウンロードを連想させるものからパッケージのアイコンに変更した。実際の処理はローカルへのファイル配置のみで外部とは通信しないため、誤解を避けるとともに、StructMap-Jam の同じボタンとシンボルを統一した。あわせて、このボタンはタイトル内の操作の中で最も利用頻度が低いため、配置を一番左へ移動した。
+
 ## [1.7.5] - 2026-12-04
 
 ### English
