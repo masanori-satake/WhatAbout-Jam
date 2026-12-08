@@ -64,3 +64,12 @@ VS Code の拡張機能詳細ページでは、絵文字や日本語を含む見
 
 ### run-pre-commit-check.sh / .pre-commit-config.yaml
 両 VSCode リポジトリで完全一致の実装であり、編集不要です。
+
+## CHANGELOG.md の形式（シリーズ標準）
+
+Solo/Duo/Jam シリーズ共通の標準形は、題名 `# Changelog`、各版の
+エントリは `## [X.Y.Z] - YYYY-MM-DD` の下に `### English` →
+`### 日本語` の順で同じ内容を書く形です。`### Added` /
+`### 追加 (Added)` のような分類見出しの並記は使いません。
+過去のエントリは書き換えず、新規エントリから標準形にそろえます。
+`update-version.js` が挿入する雛形もこの標準形です。

@@ -1,6 +1,6 @@
 # WhatAbout-Jam
 
-[![Version](https://img.shields.io/badge/version-v1.7.7-blue.svg)](package.json)
+[![Version](https://img.shields.io/badge/version-v1.7.8-blue.svg)](package.json)
 [![Visual Studio Marketplace](https://vsmarketplacebadges.dev/version/masanori-satake.whatabout-jam.svg?label=Marketplace&color=blue)](https://marketplace.visualstudio.com/items?itemName=masanori-satake.whatabout-jam)
 [![Open VSX](https://img.shields.io/open-vsx/v/masanori-satake/whatabout-jam?label=Open%20VSX)](https://open-vsx.org/extension/masanori-satake/whatabout-jam)
 [![GitHub release (latest by date)](https://img.shields.io/github/v/release/masanori-satake/WhatAbout-Jam)](https://github.com/masanori-satake/WhatAbout-Jam/releases)

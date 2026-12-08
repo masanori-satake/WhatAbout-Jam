@@ -6,6 +6,11 @@
     "Visualization",
     "Other"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
   "contributes": {
     "commands": [
       {
@@ -199,9 +204,16 @@
     "package": "npm run build && npx @vscode/vsce package --no-dependencies",
     "test": "npm run build:test && node --test dist-test/*.test.js",
     "typecheck": "tsc --noEmit",
+    "check-types": "tsc --noEmit",
+    "lint": "npm run check-readme-anchors",
+    "compile": "npm run check-version && npm run check-types && npm run lint && npm run build",
+    "check-version": "node scripts/check-version.js",
+    "check-version-bump": "node scripts/check-version.js --check-bump",
+    "update-version": "node scripts/update-version.js",
+    "check-readme-anchors": "node scripts/check-readme-anchors.js",
     "watch": "node esbuild.mjs --watch"
   },
-  "version": "1.7.7",
+  "version": "1.7.8",
   "icon": "icon.png",
   "keywords": [
     "ai",
