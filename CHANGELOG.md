@@ -3,6 +3,16 @@
 All notable changes to WhatAbout-Jam are documented here.
 このプロジェクトの notable な変更はここに記録します。
 
+## [1.7.7] - 2026-12-08
+
+### English
+
+- Series-consistency pass across the Solo/Duo/Jam extensions. The README no longer carries a "Current version" line in either language (the version badge at the top remains, as in the other extensions). The extension description is now localized, so Japanese VS Code shows a Japanese description instead of the English one. The Marketplace gallery banner colour was removed to match the rest of the series, which does not set one. No behaviour changes.
+
+### 日本語
+
+- Solo/Duo/Jam シリーズの不統一是正の一環。README の日英両方から「Current version」行を削除した（冒頭のバージョンバッヂは他の拡張と同様に残る）。拡張機能の説明文をローカライズし、日本語の VS Code では日本語の説明が表示されるようになった。Marketplace のギャラリーバナー色は、設定していない他のシリーズ各本に合わせて削除した。動作の変更はない。
+
 ## [1.7.6] - 2026-12-05
 
 ### English
