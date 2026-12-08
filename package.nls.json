@@ -1,4 +1,5 @@
 {
+  "extension.description": "Point at code locations with labelled pins and jam with your AI agent — pins are expanded into context by bundled Skills, and the AI's locations come back as pins.",
   "view.pins": "WhatAbout: Pins",
   "view.composer": "WhatAbout: Pin Composer",
   "cmd.addPin": "Add Pin to Current Label",

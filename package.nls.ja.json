@@ -1,4 +1,5 @@
 {
+  "extension.description": "ラベル付きピンでコードの場所を指し合い、AI エージェントとセッションする — ピンは同梱 Skills によって文脈に展開され、AI が示した場所はピンとして戻ってきます。",
   "view.pins": "WhatAbout: Pins",
   "view.composer": "WhatAbout: Pin Composer",
   "cmd.addPin": "現在のラベルにピンを追加",

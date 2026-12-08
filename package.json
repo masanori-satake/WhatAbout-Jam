@@ -177,7 +177,7 @@
       ]
     }
   },
-  "description": "Point at code locations with labelled pins and jam with your AI agent — pins are expanded into context by bundled Skills, and the AI's locations come back as pins.",
+  "description": "%extension.description%",
   "devDependencies": {
     "@types/node": "^20.11.0",
     "@types/vscode": "^1.90.0",
@@ -201,7 +201,7 @@
     "typecheck": "tsc --noEmit",
     "watch": "node esbuild.mjs --watch"
   },
-  "version": "1.7.6",
+  "version": "1.7.7",
   "icon": "icon.png",
   "keywords": [
     "ai",
@@ -212,10 +212,6 @@
     "code review",
     "pointing"
   ],
-  "galleryBanner": {
-    "color": "#1f2430",
-    "theme": "dark"
-  },
   "repository": {
     "type": "git",
     "url": "https://github.com/masanori-satake/WhatAbout-Jam"
