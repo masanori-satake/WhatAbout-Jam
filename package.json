@@ -213,7 +213,7 @@
     "check-readme-anchors": "node scripts/check-readme-anchors.js",
     "watch": "node esbuild.mjs --watch"
   },
-  "version": "1.7.8",
+  "version": "1.8.0",
   "icon": "icon.png",
   "keywords": [
     "ai",

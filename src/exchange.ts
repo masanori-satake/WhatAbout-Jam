@@ -1,4 +1,4 @@
-// Canonical JSON exchange format (.jam/pins.json for the session, and the
+// Canonical JSON exchange format (.whatabout/pins.json for the session, and the
 // AI's return file). Pure module (no vscode).
 //
 // The JSON document is the source of truth; the Markdown sheet is a

@@ -10,7 +10,8 @@
 //
 // Up to 1.0.x the Skills were deployed into each workspace instead
 // (.agents/skills/ under the workspace root, manifest at
-// .jam/skills-manifest.json). An unmodified legacy workspace deployment is
+// .whatabout/skills-manifest.json). An unmodified legacy workspace
+// deployment is
 // removed once the personal deployment is in place, so a stale copy can
 // never shadow the personal one.
 
@@ -19,6 +20,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { deploymentChangesFiles } from './skillsPlan';
+import { WORK_DIR } from './workdir';
 
 export const SKILL_NAMES = ['whatabout-send', 'whatabout-return'] as const;
 
@@ -265,7 +267,7 @@ export async function removeSkills(
 // --- Legacy per-workspace deployment (<= 1.0.x) ---
 
 function legacyManifestUri(wsRoot: vscode.Uri): vscode.Uri {
-  return vscode.Uri.joinPath(wsRoot, '.jam', 'skills-manifest.json');
+  return vscode.Uri.joinPath(wsRoot, WORK_DIR, 'skills-manifest.json');
 }
 
 export type LegacyState = 'none' | 'unmodified' | 'modified';
