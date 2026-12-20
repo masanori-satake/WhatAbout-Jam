@@ -6,12 +6,12 @@ decisions next to the code.
 
 ## Exchange model
 
-- The canonical exchange format is JSON: `.jam/pins.json` in the workspace.
-  The Markdown sheet (`.jam/session.md`) is a human-readable export only.
+- The canonical exchange format is JSON: `.whatabout/pins.json` in the workspace.
+  The Markdown sheet (`.whatabout/session.md`) is a human-readable export only.
 - The bundled Skills are the transport. `whatabout-send` expands the pins
   into the AI's context; `whatabout-return` writes the AI's pins through a
   validating script (`write-pins.mjs`) into per-invocation files under
-  `.jam/returns/`, which the extension merges and then consumes (deletes).
+  `.whatabout/returns/`, which the extension merges and then consumes (deletes).
 
 ## Pins
 
@@ -52,7 +52,7 @@ decisions next to the code.
 
 ## Skill deployment
 
-- Pins are workspace state and live in the workspace (`.jam/`). The
+- Pins are workspace state and live in the workspace (`.whatabout/`). The
   bundled Skills are tools, not state, so since 1.1.0 they are deployed
   to the personal skill folders — `~/.agents/skills/` (Copilot) and
   `~/.kiro/skills/` (Kiro) — once per machine, shared by every
@@ -109,9 +109,9 @@ decisions next to the code.
   return file applies finishes, the extension notifies the counts,
   so the AI's effect on the board is never silent.
 
-## The .jam folder
+## The .whatabout folder
 
-- `.jam/` is the extension's workspace, not the agent's scratch
+- `.whatabout/` is the extension's workspace, not the agent's scratch
   area. The return script's input (`return-input.json`) is the only
   file an agent creates there, and it is transient: when the
   extension consumes a return file, the input is deleted with it.

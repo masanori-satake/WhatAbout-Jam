@@ -1,6 +1,6 @@
 # WhatAbout-Jam
 
-[![Version](https://img.shields.io/badge/version-v1.7.8-blue.svg)](package.json)
+[![Version](https://img.shields.io/badge/version-v1.8.0-blue.svg)](package.json)
 [![Visual Studio Marketplace](https://vsmarketplacebadges.dev/version/masanori-satake.whatabout-jam.svg?label=Marketplace&color=blue)](https://marketplace.visualstudio.com/items?itemName=masanori-satake.whatabout-jam)
 [![Open VSX](https://img.shields.io/open-vsx/v/masanori-satake/whatabout-jam?label=Open%20VSX)](https://open-vsx.org/extension/masanori-satake/whatabout-jam)
 [![GitHub release (latest by date)](https://img.shields.io/github/v/release/masanori-satake/WhatAbout-Jam)](https://github.com/masanori-satake/WhatAbout-Jam/releases)
@@ -81,7 +81,7 @@ A few rules keep long exchanges readable:
 - **Resolving vs deleting** — *Resolve Pin* keeps a pin as a greyed record; *Delete Pin* removes it for good (and remembers the removal). Both are right in the pin's hover in the editor, so judging a pin never means leaving the code for the Pins view. Resolved too early? *Reopen Pin* in the Pins view puts it back.
 - **AI proposals resolve themselves** — an AI pin can carry a machine-readable proposal next to its note: *delete this range*, or *replace this range with the following code* (shown in the pin's hover). If you carry the proposal out — by hand, in your own editor — the extension notices and resolves the pin on its own, marked as "proposal fulfilled". The extension never edits your code; it only detects that the change happened, and only when it is mechanically certain (a partial deletion or a similar-but-different rewrite leaves the pin open).
 - **The AI can finish its own pins** — ask the AI to do the work a pin points at ("fix this and mark it resolved"), and when it is done it can resolve the pin itself — recorded as "resolved by AI", and reopenable if its judgement was wrong — or delete it when no record is needed. Only the AI's own pins can be finished this way: your pins are yours, and a return file that tries to close them is refused.
-- **`.jam/` stays out of git** — the working folder keeps itself ignored (a `.gitignore` inside it ignores everything there), so pin sessions never appear in your project's git status. Delete that file if you would rather track your pins in git.
+- **`.whatabout/` stays out of git** — the working folder keeps itself ignored (a `.gitignore` inside it ignores everything there), so pin sessions never appear in your project's git status. Delete that file if you would rather track your pins in git.
 
 ---
 
@@ -129,9 +129,9 @@ This extension has no settings. Everything happens in the two Explorer views, an
 
 | Path | What it is |
 | --- | --- |
-| `.jam/pins.json` | The canonical pin data (machine-readable). |
-| `.jam/session.md` | A human-readable sheet of the same pins, regenerated on every change. |
-| `.jam/returns/` | The AI's return drop — one file per return, so simultaneous returns never overwrite each other; each file is consumed (deleted) by the extension once merged. |
+| `.whatabout/pins.json` | The canonical pin data (machine-readable). |
+| `.whatabout/session.md` | A human-readable sheet of the same pins, regenerated on every change. |
+| `.whatabout/returns/` | The AI's return drop — one file per return, so simultaneous returns never overwrite each other; each file is consumed (deleted) by the extension once merged. |
 | `~/.agents/skills/whatabout-send/` and `~/.kiro/skills/whatabout-send/` | The send Skill (bundled), deployed to your personal folders. |
 | `~/.agents/skills/whatabout-return/` and `~/.kiro/skills/whatabout-return/` | The return Skill and its validating writer script (bundled), deployed to your personal folders. |
 
@@ -159,7 +159,7 @@ TypeScript + esbuild, zero runtime dependencies.
 | `npm test` | Run the unit tests (core logic and the return script). |
 | `npm run package` | Build and package the `.vsix`. |
 
-The design document (in Japanese) lives in the author's notes; the exchange format is the JSON schema implied by `.jam/pins.json` and validated by `skills/whatabout-return/write-pins.mjs`.
+The design document (in Japanese) lives in the author's notes; the exchange format is the JSON schema implied by `.whatabout/pins.json` and validated by `skills/whatabout-return/write-pins.mjs`.
 
 ---
 
@@ -240,7 +240,7 @@ Visual Studio Marketplace または Open VSX からインストールしてく�
 - **解決済みと削除の違い** — 「ピンを解決済みにする」は記録としてグレーで残し、「ピンを削除」は完全に消します（消したことも記録されます）。どちらもエディタ上のピンのホバーからその場で実行できるので、ピンの判定のために Pins ビューへ視線を移す必要はありません。早く閉じすぎたときは、Pins ビューの「ピンを未解決に戻す」で戻せます。
 - **AI の提案は、実施すると自動で解決になります** — AI のピンには、メモに加えて機械可読な「提案」を付けられます。「この範囲を削除」「この範囲を次のコードに置き換え」で、提案の内容はピンのホバーに表示されます。提案を（自分の手で、いつもどおり編集して）実施すると、拡張がそれを検知してピンが自動で解決になり、「提案どおり実施」と記録されます。拡張があなたのコードを書き換えることはありません。検知は機械的に確実な場合だけに限ります（一部だけの削除や、似ているけれど違う書き換えでは解決になりません）。
 - **AI は自分のピンを片付けられます** — ピンが指す作業を AI に頼んだら（「直して、終わったら解決済にしておいて」）、AI は完了後にそのピンを自分で解決できます。「AIが解決」と記録され、判断が違えば未解決に戻せます。記録が不要なら削除もできます。片付けられるのは AI 自分のピンだけです。あなたのピンはあなたのもので、戻りファイルが閉じようとしても拒否されます。
-- **`.jam/` は git に残りません** — 作業フォルダの中に、中身をすべて無視する `.gitignore` が自動で置かれるため、ピンのセッションがプロジェクトの git status に出ることはありません。あえて git で管理したい場合は、そのファイルを消してください。
+- **`.whatabout/` は git に残りません** — 作業フォルダの中に、中身をすべて無視する `.gitignore` が自動で置かれるため、ピンのセッションがプロジェクトの git status に出ることはありません。あえて git で管理したい場合は、そのファイルを消してください。
 
 ---
 
@@ -288,9 +288,9 @@ Visual Studio Marketplace または Open VSX からインストールしてく�
 
 | パス | 内容 |
 | --- | --- |
-| `.jam/pins.json` | ピンの正本データ（機械可読）。 |
-| `.jam/session.md` | 同じピンの人間向けシート。変更のたびに再生成されます。 |
-| `.jam/returns/` | AI からの戻り置き場。戻りごとに1ファイルなので、同時に戻しても上書きされません。各ファイルは取り込み後に拡張機能が消費（削除）します。 |
+| `.whatabout/pins.json` | ピンの正本データ（機械可読）。 |
+| `.whatabout/session.md` | 同じピンの人間向けシート。変更のたびに再生成されます。 |
+| `.whatabout/returns/` | AI からの戻り置き場。戻りごとに1ファイルなので、同時に戻しても上書きされません。各ファイルは取り込み後に拡張機能が消費（削除）します。 |
 | `~/.agents/skills/whatabout-send/` と `~/.kiro/skills/whatabout-send/` | 送信用 Skill（同梱）。個人領域に展開されます。 |
 | `~/.agents/skills/whatabout-return/` と `~/.kiro/skills/whatabout-return/` | 戻り用 Skill と、その検証付き書き込みスクリプト（同梱）。個人領域に展開されます。 |
 
@@ -318,7 +318,7 @@ TypeScript + esbuild、実行時依存ゼロです。
 | `npm test` | ユニットテスト（中核ロジックと戻りスクリプト）を実行します。 |
 | `npm run package` | ビルドして `.vsix` をパッケージします。 |
 
-交換形式は `.jam/pins.json` の JSON 構造が正で、`skills/whatabout-return/write-pins.mjs` がその検証を担います。
+交換形式は `.whatabout/pins.json` の JSON 構造が正で、`skills/whatabout-return/write-pins.mjs` がその検証を担います。
 
 ---
 

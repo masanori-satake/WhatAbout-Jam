@@ -14,7 +14,7 @@ const SCRIPT = path.join(
 
 function fixture(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wab-script-'));
-  fs.mkdirSync(path.join(dir, '.jam'), { recursive: true });
+  fs.mkdirSync(path.join(dir, '.whatabout'), { recursive: true });
   fs.writeFileSync(
     path.join(dir, 'a.ts'),
     ['one', 'two', 'three', 'four', 'five'].join('\n'),
@@ -43,7 +43,7 @@ function fixture(): string {
     ],
   };
   fs.writeFileSync(
-    path.join(dir, '.jam', 'pins.json'),
+    path.join(dir, '.whatabout', 'pins.json'),
     JSON.stringify(pins, null, 2),
   );
   return dir;
@@ -51,7 +51,7 @@ function fixture(): string {
 
 /** All return files the script dropped, oldest first. */
 function readReturns(dir: string): Record<string, unknown>[] {
-  const returnsDir = path.join(dir, '.jam', 'returns');
+  const returnsDir = path.join(dir, '.whatabout', 'returns');
   const names = fs
     .readdirSync(returnsDir)
     .filter((n) => n.endsWith('.json'))
@@ -214,7 +214,7 @@ test('script validates finish instructions against the session', () => {
     ],
   };
   fs.writeFileSync(
-    path.join(dir, '.jam', 'pins.json'),
+    path.join(dir, '.whatabout', 'pins.json'),
     JSON.stringify(pins, null, 2),
   );
   const input = {
@@ -278,7 +278,7 @@ test('script rejects fractional line numbers', () => {
 test('script survives a malformed pins.json', () => {
   const dir = fixture();
   fs.writeFileSync(
-    path.join(dir, '.jam', 'pins.json'),
+    path.join(dir, '.whatabout', 'pins.json'),
     JSON.stringify({ title: 't', round: 1, labels: 'nope', pins: 42 }),
   );
   fs.writeFileSync(
@@ -331,4 +331,24 @@ test('script deletes its input after a clean run, keeps it after errors', () => 
   );
   execFileSync('node', [SCRIPT, 'bad.json'], { cwd: dir, encoding: 'utf8' });
   assert.equal(fs.existsSync(badPath), true);
+});
+
+test('script creates .whatabout in a fresh workspace', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wab-script-'));
+  fs.writeFileSync(path.join(dir, 'a.ts'), 'one\ntwo\n');
+  fs.writeFileSync(
+    path.join(dir, 'entries.json'),
+    JSON.stringify([{ file: 'a.ts', startLine: 1 }]),
+  );
+  execFileSync('node', [SCRIPT, 'entries.json'], {
+    cwd: dir,
+    encoding: 'utf8',
+  });
+  const gitignore = fs.readFileSync(
+    path.join(dir, '.whatabout', '.gitignore'),
+    'utf8',
+  );
+  assert.ok(gitignore.includes('*'));
+  const doc = readSingleReturn<{ pins: unknown[] }>(dir);
+  assert.equal(doc.pins.length, 1);
 });

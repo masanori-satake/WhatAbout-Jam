@@ -5,12 +5,12 @@ description: At the end of work done with WhatAbout-Jam, write the locations you
 
 # WhatAbout Return — send locations back as pins
 
-If your reply refers to specific locations (files and lines), write them back as pins. The script drops one return file per run into `.jam/returns/`, where the WhatAbout-Jam extension picks them up and shows the pins in the editor, so the user can click through them instead of hunting for the places in your text.
+If your reply refers to specific locations (files and lines), write them back as pins. The script drops one return file per run into `.whatabout/returns/`, where the WhatAbout-Jam extension picks them up and shows the pins in the editor, so the user can click through them instead of hunting for the places in your text.
 
 Do not hand-write the return JSON. Use the bundled script, which validates every entry against the real files and fills in anchors:
 
 1. Collect the locations your reply refers to. For each, note the file, the line range, and a short message saying **what the location means** (for example "redundant — safe to remove", "the sample to imitate", "needs your decision"). The note is how the user understands why you pointed there, so make it count.
-2. Write them to a temporary JSON file under `.jam/` with a name unique to this run, e.g. `.jam/return-input-<your name>-<a few random digits>.json` — another agent may be returning at the same time, and a shared name would collide. This input file is the **only** file you ever create under `.jam/` — the folder is the extension's workspace, not a scratch area: never put notes, drafts, or any other working files there. The input itself is transient: the script deletes it after a clean run (if it reports errors, the input stays so you can fix the entries and re-run), so nothing of yours should need to survive in `.jam/`.
+2. Write them to a temporary JSON file under `.whatabout/` with a name unique to this run, e.g. `.whatabout/return-input-<your name>-<a few random digits>.json` — another agent may be returning at the same time, and a shared name would collide. This input file is the **only** file you ever create under `.whatabout/` — the folder is the extension's workspace, not a scratch area: never put notes, drafts, or any other working files there. The input itself is transient: the script deletes it after a clean run (if it reports errors, the input stays so you can fix the entries and re-run), so nothing of yours should need to survive in `.whatabout/`.
 
    ```json
    [
@@ -32,13 +32,13 @@ Do not hand-write the return JSON. Use the bundled script, which validates every
      ```
 
      Prefer `resolve` — the pin stays as a record, marked as resolved by the AI, and the user can reopen it if your judgement was wrong. Use `delete` only when the user asked for the pin to be removed, or agreed that no record is needed. You can only finish **your own pins** (pins you placed); the user's pins are theirs — the script rejects them with an error, as it does unknown or already-resolved ids. Only finish a pin when the work is actually done, never in advance.
-3. Run the script bundled with this skill — it sits next to this SKILL.md in the personal skill folder — from the workspace root (the script reads and writes `.jam/` relative to the current directory):
+3. Run the script bundled with this skill — it sits next to this SKILL.md in the personal skill folder — from the workspace root (the script reads and writes `.whatabout/` relative to the current directory):
 
    ```bash
-   node ~/.agents/skills/whatabout-return/write-pins.mjs .jam/return-input-<your-unique-name>.json
+   node ~/.agents/skills/whatabout-return/write-pins.mjs .whatabout/return-input-<your-unique-name>.json
    ```
 
-   If you loaded this skill from `~/.kiro/skills` instead, use that path: `node ~/.kiro/skills/whatabout-return/write-pins.mjs .jam/return-input-<your-unique-name>.json`.
+   If you loaded this skill from `~/.kiro/skills` instead, use that path: `node ~/.kiro/skills/whatabout-return/write-pins.mjs .whatabout/return-input-<your-unique-name>.json`.
 
    It prints `{ "written": n, "finished": { "resolved": n, "deleted": n }, "errors": [...] }`. If there are errors, fix those entries and run it again.
 4. In your reply text, briefly say that the locations are pinned.

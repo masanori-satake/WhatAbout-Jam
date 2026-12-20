@@ -5,7 +5,7 @@ description: Expand WhatAbout-Jam pins into context and take the user's request.
 
 # WhatAbout Send — expand pins into context
 
-The user pins code locations in the WhatAbout-Jam VS Code extension. The pins live in the workspace file `.jam/pins.json`:
+The user pins code locations in the WhatAbout-Jam VS Code extension. The pins live in the workspace file `.whatabout/pins.json`:
 
 ```json
 {
@@ -22,7 +22,7 @@ The user pins code locations in the WhatAbout-Jam VS Code extension. The pins li
 
 ## Procedure
 
-1. Read `.jam/pins.json` at the workspace root.
+1. Read `.whatabout/pins.json` at the workspace root.
 2. Identify the pins the user refers to. If none are named, use all pins with `status: "open"`.
 3. Distinguish by `source`:
    - `"source": "user"` — locations the user is pointing at for you.

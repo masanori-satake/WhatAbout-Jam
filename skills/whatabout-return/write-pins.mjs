@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // WhatAbout return helper: validate pin entries and write a return file.
-// Each invocation writes its own file under .jam/returns/, so two agents
+// Each invocation writes its own file under .whatabout/returns/, so two agents
 // returning at the same time never overwrite each other; the extension
 // consumes every file there.
 //
@@ -31,7 +31,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 const root = process.cwd();
-const jamDir = path.join(root, '.jam');
+const workDir = path.join(root, '.whatabout');
 
 function readJson(file) {
   try {
@@ -117,7 +117,7 @@ function main() {
     process.exit(1);
   }
 
-  const session = readJson(path.join(jamDir, 'pins.json')) ?? {};
+  const session = readJson(path.join(workDir, 'pins.json')) ?? {};
   const sessionPins = Array.isArray(session.pins) ? session.pins : [];
   const sessionLabels = Array.isArray(session.labels) ? session.labels : [];
   const round = typeof session.round === 'number' ? session.round : 1;
@@ -141,7 +141,7 @@ function main() {
   // them before allocating, so a second agent returning before the
   // first return is consumed does not hand out the same ids. Truly
   // simultaneous runs can still collide; the extension remaps on merge.
-  const returnsDir = path.join(jamDir, 'returns');
+  const returnsDir = path.join(workDir, 'returns');
   const outPins = [];
   try {
     for (const name of fs.readdirSync(returnsDir)) {
@@ -302,9 +302,9 @@ function main() {
     written++;
   }
 
-  fs.mkdirSync(jamDir, { recursive: true });
-  // Keep the .jam working folder out of the project's git status.
-  const gitignorePath = path.join(jamDir, '.gitignore');
+  fs.mkdirSync(workDir, { recursive: true });
+  // Keep the working folder out of the project's git status.
+  const gitignorePath = path.join(workDir, '.gitignore');
   if (!fs.existsSync(gitignorePath)) {
     fs.writeFileSync(
       gitignorePath,

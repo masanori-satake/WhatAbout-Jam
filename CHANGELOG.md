@@ -3,6 +3,16 @@
 All notable changes to WhatAbout-Jam are documented here.
 このプロジェクトの notable な変更はここに記録します。
 
+## [1.8.0] - 2026-12-20
+
+### English
+
+- The workspace working folder is now `.whatabout/` instead of `.jam/`. The old name was the series name from when WhatAbout was its only member; with StructMap-Jam (`.structmap/`) and DrawAlong-Jam (`.drawalong/`) beside it, the folder now carries the product name so its owner is obvious at a glance. This is a clean switch with no backward compatibility: pins left in an old `.jam/` folder are not carried over, and the extension does not touch that folder — it stays where it is, and you can delete it yourself once you no longer need it. The bundled Skills are updated to the new folder along with the extension.
+
+### 日本語
+
+- ワークスペースの作業フォルダを `.jam/` から `.whatabout/` に変更した。旧名は WhatAbout がシリーズ唯一のメンバーだった頃のシリーズ名で、StructMap-Jam（`.structmap/`）と DrawAlong-Jam（`.drawalong/`）が並ぶ今は、どの拡張のフォルダか一目で分かるよう製品名を冠した。後方互換は持たない切り替えで、旧 `.jam/` フォルダに残ったピンは引き継がれない。拡張がそのフォルダに触れることはなく、そのまま残るので、不要になったら自分で削除してよい。同梱 Skills も拡張と一緒に新しいフォルダへ更新される。
+
 ## [1.7.8] - 2026-12-08
 
 ### English

@@ -19,6 +19,7 @@ import {
   PinAnchor,
 } from './pins';
 import { parseSheet, toSheet } from './sheet';
+import { WORK_DIR } from './workdir';
 import {
   checkLegacyWorkspaceSkills,
   checkSkills,
@@ -169,12 +170,12 @@ function wsRoot(): vscode.Uri | undefined {
   return vscode.workspace.workspaceFolders?.[0]?.uri;
 }
 
-function jamUri(...parts: string[]): vscode.Uri | undefined {
+function workUri(...parts: string[]): vscode.Uri | undefined {
   const root = wsRoot();
-  return root ? vscode.Uri.joinPath(root, '.jam', ...parts) : undefined;
+  return root ? vscode.Uri.joinPath(root, WORK_DIR, ...parts) : undefined;
 }
 
-/** Files the extension reads whole: the .jam exchange files and the
+/** Files the extension reads whole: the .whatabout exchange files and the
  * pinned source files (for anchors). None of them is ever
  * legitimately huge; refuse oversize reads instead of loading an
  * unbounded file into memory because a pin or a return file named
@@ -204,17 +205,21 @@ async function isOversize(uri: vscode.Uri): Promise<boolean> {
   }
 }
 
-const JAM_GITIGNORE =
+const WORK_GITIGNORE =
   '# WhatAbout-Jam working files. Delete this file if you want to track your pins in git.\n*\n';
 
-/** Keep the .jam working folder out of the project's git status:
- * drop a .gitignore inside it that ignores everything there. Written
- * once; a user's own version is never overwritten. */
-async function ensureJamGitignore(): Promise<void> {
-  const uri = jamUri('.gitignore');
+/** Keep the working folder out of the project's git status: drop a
+ * .gitignore inside it that ignores everything there. Written once;
+ * a user's own version is never overwritten. The workspace root
+ * .gitignore is never touched. */
+async function ensureWorkGitignore(): Promise<void> {
+  const uri = workUri('.gitignore');
   if (!uri) return;
   if ((await readText(uri)) !== null) return;
-  await vscode.workspace.fs.writeFile(uri, Buffer.from(JAM_GITIGNORE, 'utf8'));
+  await vscode.workspace.fs.writeFile(
+    uri,
+    Buffer.from(WORK_GITIGNORE, 'utf8'),
+  );
 }
 
 /** The newest pins.json content this instance has written itself or
@@ -264,10 +269,10 @@ async function persist(): Promise<void> {
 }
 
 async function persistNow(): Promise<void> {
-  const jsonUri = jamUri('pins.json');
-  const sheetUri = jamUri('session.md');
+  const jsonUri = workUri('pins.json');
+  const sheetUri = workUri('session.md');
   if (!jsonUri || !sheetUri) return;
-  await ensureJamGitignore();
+  await ensureWorkGitignore();
   // Fold the other instance's latest save in before writing, or this
   // whole-file overwrite would silently erase its pins. The queue
   // above serialises only this host, so verify after writing: if the
@@ -301,7 +306,7 @@ async function persistNow(): Promise<void> {
 }
 
 async function restore(): Promise<void> {
-  const jsonUri = jamUri('pins.json');
+  const jsonUri = workUri('pins.json');
   if (jsonUri) {
     const text = await readText(jsonUri);
     if (text) {
@@ -318,7 +323,7 @@ async function restore(): Promise<void> {
     }
   }
   // Legacy 0.1 state file.
-  const stateUri = jamUri('session.json');
+  const stateUri = workUri('session.json');
   if (!stateUri) return;
   const text = await readText(stateUri);
   if (!text) return;
@@ -756,7 +761,7 @@ function tombstone(ids: string[]): void {
  * not survive to the next start. */
 async function consumeReturnFiles(): Promise<void> {
   for (const name of ['return.md']) {
-    const uri = jamUri(name);
+    const uri = workUri(name);
     if (!uri) continue;
     try {
       await vscode.workspace.fs.delete(uri, {
@@ -769,7 +774,7 @@ async function consumeReturnFiles(): Promise<void> {
   }
   // Pending per-writer returns go with the session too; the script
   // recreates the folder on its next run.
-  const returnsUri = jamUri('returns');
+  const returnsUri = workUri('returns');
   if (returnsUri) {
     try {
       await vscode.workspace.fs.delete(returnsUri, {
@@ -812,8 +817,6 @@ async function watchReturnFile(
   // run deletes it, a failed run leaves it for the AI to fix and
   // re-run. The extension never touches it.
 
-  const pattern = new vscode.RelativePattern(root, '.jam/return.md');
-  const watcher = vscode.workspace.createFileSystemWatcher(pattern);
   const handle = async (uri: vscode.Uri, silent = false): Promise<void> => {
     const text = await readText(uri);
     if (!text || !text.trim()) return;
@@ -821,15 +824,18 @@ async function watchReturnFile(
     await consume(uri);
     if (!silent) await notifyAiPins(added);
   };
+  const pattern = new vscode.RelativePattern(
+    root,
+    `${WORK_DIR}/return.md`,
+  );
+  const watcher = vscode.workspace.createFileSystemWatcher(pattern);
   watcher.onDidCreate((uri) => void handle(uri));
   watcher.onDidChange((uri) => void handle(uri));
   context.subscriptions.push(watcher);
 
-  // Returns land as one file per writer invocation under
-  // .jam/returns/ — two agents returning at the same time must not
-  // overwrite each other on a single fixed-name file.
-  const jsonPattern = new vscode.RelativePattern(root, '.jam/returns/*.json');
-  const jsonWatcher = vscode.workspace.createFileSystemWatcher(jsonPattern);
+  // Returns land as one file per writer invocation under returns/ —
+  // two agents returning at the same time must not overwrite each
+  // other on a single fixed-name file.
   const handleJson = async (
     uri: vscode.Uri,
     silent = false,
@@ -854,6 +860,11 @@ async function watchReturnFile(
       }
     }
   };
+  const jsonPattern = new vscode.RelativePattern(
+    root,
+    `${WORK_DIR}/returns/*.json`,
+  );
+  const jsonWatcher = vscode.workspace.createFileSystemWatcher(jsonPattern);
   jsonWatcher.onDidCreate((uri) => void handleJson(uri));
   jsonWatcher.onDidChange((uri) => void handleJson(uri));
   context.subscriptions.push(jsonWatcher);
@@ -861,11 +872,14 @@ async function watchReturnFile(
   // Another editor instance holding the same board saves pins.json:
   // fold its state in instead of overwriting it on the next local
   // save. Own writes are recognised by content and ignored.
-  const pinsPattern = new vscode.RelativePattern(root, '.jam/pins.json');
+  const pinsPattern = new vscode.RelativePattern(
+    root,
+    `${WORK_DIR}/pins.json`,
+  );
   const pinsWatcher = vscode.workspace.createFileSystemWatcher(pinsPattern);
   let pinsTimer: ReturnType<typeof setTimeout> | undefined;
   const handlePins = async (): Promise<void> => {
-    const uri = jamUri('pins.json');
+    const uri = workUri('pins.json');
     if (!uri) return;
     const text = await readText(uri);
     if (!text || text === lastPinsJsonText) return;
@@ -886,7 +900,7 @@ async function watchReturnFile(
   // — whatever it still lists that the session lacks was deleted on
   // purpose. Consume such stale files without merging.
   let pinsMtime = 0;
-  const pinsUri = jamUri('pins.json');
+  const pinsUri = workUri('pins.json');
   if (pinsUri) {
     try {
       pinsMtime = (await vscode.workspace.fs.stat(pinsUri)).mtime;
@@ -905,7 +919,7 @@ async function watchReturnFile(
       return false;
     }
   };
-  const returnsUri = jamUri('returns');
+  const returnsUri = workUri('returns');
   if (returnsUri) {
     let entries: [string, vscode.FileType][] = [];
     try {
@@ -937,7 +951,7 @@ async function watchReturnFile(
       else await handleJson(uri, true);
     }
   }
-  const existingMd = jamUri('return.md');
+  const existingMd = workUri('return.md');
   if (existingMd) {
     if (await isStale(existingMd)) await consume(existingMd);
     else await handle(existingMd, true);
